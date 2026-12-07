@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { COURT_SPEC } from '../src/config/courtSpec.js';
+import { CoordinateSystem } from '../src/core/coordinateSystem.js';
+import { TacticalStore } from '../src/core/store.js';
+import { interpolateTokens } from '../src/core/animator.js';
+import { hitTestToken } from '../src/canvas/tokenRenderer.js';
+import { hitTestDrawing } from '../src/canvas/drawingRenderer.js';
+
+test('COURT_SPEC cumple medidas reglamentarias FIFA / RFEF 40x20m', () => {
+  assert.equal(COURT_SPEC.length, 40);
+  assert.equal(COURT_SPEC.width, 20);
+  assert.equal(COURT_SPEC.goalWidth, 3.0);
+  assert.equal(COURT_SPEC.penaltyRadius, 6.0);
+  assert.equal(COURT_SPEC.penaltySpotDist, 6.0);
+  assert.equal(COURT_SPEC.secondPenaltyDist, 10.0);
+  assert.equal(COURT_SPEC.centerCircleRadius, 3.0);
+});
+
+test('CoordinateSystem convierte metros <-> píxeles con precisión bidireccional', () => {
+  const coords = new CoordinateSystem();
+  coords.update(1200, 650, 2, 'full');
+
+  const centerScreen = coords.worldToScreen(20, 10);
+  const backToWorld = coords.screenToWorld(centerScreen.x, centerScreen.y);
+
+  assert.ok(Math.abs(backToWorld.x - 20) < 1e-6);
+  assert.ok(Math.abs(backToWorld.y - 10) < 1e-6);
+
+  // En contenedores limitados por anchura (p.ej. tablet/800x700), media pista amplía la escala
+  coords.update(800, 700, 2, 'full');
+  const fullScale = coords.scale;
+  coords.update(800, 700, 2, 'half');
+  assert.ok(coords.scale > fullScale);
+
+  const penSpot = coords.worldToScreen(34, 10);
+  const backPen = coords.screenToWorld(penSpot.x, penSpot.y);
+  assert.ok(Math.abs(backPen.x - 34) < 1e-6);
+  assert.ok(Math.abs(backPen.y - 10) < 1e-6);
+});
+
+test('TacticalStore gestiona Undo/Redo, sistemas reflejados para el rival y fases', () => {
+  const store = new TacticalStore();
+  const initialTokens = store.currentFrame.tokens.length;
+  assert.equal(initialTokens, 11); // 5 local + 5 rival + 1 balón
+
+  // Añadir dibujo y deshacer/rehacer
+  store.addDrawing({ type: 'pass', color: '#FACC15', width: 3, x1: 12, y1: 10, x2: 20, y2: 4 });
+  assert.equal(store.currentFrame.drawings.length, 1);
+  assert.equal(store.canUndo, true);
+
+  store.undo();
+  assert.equal(store.currentFrame.drawings.length, 0);
+  assert.equal(store.canRedo, true);
+
+  store.redo();
+  assert.equal(store.currentFrame.drawings.length, 1);
+
+  // Aplicar formación 3-1 al equipo rival (espejado sobre 40m)
+  store.applyFormation('3-1', 'away');
+  const awayGK = store.currentFrame.tokens.find((t) => t.id === 'a1');
+  assert.ok(awayGK.x > 35, 'El portero rival debe situarse en la portería derecha (x > 35m)');
+
+  // Alternar Portero-Jugador 5v4
+  store.toggleFlyingGK('home');
+  const homePJ = store.currentFrame.tokens.find((t) => t.id === 'h1');
+  assert.equal(homePJ.isFlyingGK, true);
+  assert.equal(homePJ.role, 'PJ');
+
+  // Gestión de fases
+  store.addFrame(false);
+  assert.equal(store.state.frames.length, 2);
+  assert.equal(store.state.currentFrameIndex, 1);
+  assert.equal(store.currentFrame.drawings.length, 0);
+
+  // Exportar e importar JSON
+  const exported = store.exportPlaybookJSON();
+  const store2 = new TacticalStore();
+  store2.importPlaybookJSON(exported);
+  assert.equal(store2.state.frames.length, 2);
+});
+
+test('interpolateTokens interpola suavemente las posiciones entre fases', () => {
+  const from = [{ id: 'h2', x: 10, y: 5, role: 'CIE', isGK: false, isFlyingGK: false }];
+  const to = [{ id: 'h2', x: 30, y: 15, role: 'CIE', isGK: false, isFlyingGK: false }];
+
+  const mid = interpolateTokens(from, to, 0.5);
+  assert.equal(mid[0].x, 20);
+  assert.equal(mid[0].y, 10);
+
+  const end = interpolateTokens(from, to, 1);
+  assert.equal(end[0].x, 30);
+  assert.equal(end[0].y, 15);
+});
+
+test('hitTestToken y hitTestDrawing detectan fichas y trazos en metros', () => {
+  const tokens = [
+    { id: 'h2', team: 'home', x: 14, y: 10 },
+    { id: 'ball', team: 'ball', x: 14.3, y: 10 },
+  ];
+  // El balón tiene prioridad si está encima/muy próximo al jugador
+  const hitBall = hitTestToken({ x: 14.3, y: 10 }, tokens);
+  assert.equal(hitBall?.id, 'ball');
+
+  const drawings = [
+    { id: 'd1', type: 'pass', x1: 10, y1: 10, x2: 20, y2: 10 },
+    { id: 'd2', type: 'zone', x1: 25, y1: 5, x2: 30, y2: 12 },
+  ];
+  assert.equal(hitTestDrawing({ x: 15, y: 10.2 }, drawings)?.id, 'd1');
+  assert.equal(hitTestDrawing({ x: 27, y: 8 }, drawings)?.id, 'd2');
+  assert.equal(hitTestDrawing({ x: 2, y: 2 }, drawings), null);
+});
