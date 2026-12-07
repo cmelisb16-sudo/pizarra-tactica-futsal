@@ -268,23 +268,44 @@ function _drawCone(ctx, coords, token, { isDragging, isSelected, isHovered }) {
 
 /**
  * Hit-testing de fichas en coordenadas del mundo (metros).
+ * Acepta un radio mínimo en píxeles de pantalla (ideal para pantallas táctiles)
+ * manteniendo prioridad exacta cuando el toque cae dentro de la ficha.
  */
-export function hitTestToken(worldPt, tokens) {
+export function hitTestToken(worldPt, tokens, { scale = 0, minScreenRadiusPx = 0 } = {}) {
   // Prioridad al balón si coincide sobre un jugador, luego jugadores y conos
   const ordered = [...tokens].sort((a, b) => {
     const rank = { ball: 0, home: 1, away: 1, cone: 2 };
     return (rank[a.team] ?? 1) - (rank[b.team] ?? 1);
   });
 
+  const getBaseRadius = (token) =>
+    token.team === 'ball'
+      ? COURT_SPEC.ballRadius * 1.45
+      : token.team === 'cone'
+      ? COURT_SPEC.coneRadius * 1.35
+      : COURT_SPEC.playerRadius * 1.18;
+
+  // 1. Coincidencia exacta en metros (prioridad balón -> jugador -> cono)
   for (const token of ordered) {
-    const radius =
-      token.team === 'ball'
-        ? COURT_SPEC.ballRadius * 1.45
-        : token.team === 'cone'
-        ? COURT_SPEC.coneRadius * 1.35
-        : COURT_SPEC.playerRadius * 1.18;
     const dist = Math.hypot(worldPt.x - token.x, worldPt.y - token.y);
-    if (dist <= radius) return token;
+    if (dist <= getBaseRadius(token)) return token;
   }
+
+  // 2. Área táctil mínima en píxeles (WCAG 44px en pantallas táctiles): elegir la ficha más cercana
+  if (scale > 0 && minScreenRadiusPx > 0) {
+    const floorMeters = minScreenRadiusPx / scale;
+    let best = null;
+    let bestDist = Infinity;
+    for (const token of ordered) {
+      const dist = Math.hypot(worldPt.x - token.x, worldPt.y - token.y);
+      const radius = Math.max(getBaseRadius(token), floorMeters);
+      if (dist <= radius && dist < bestDist) {
+        best = token;
+        bestDist = dist;
+      }
+    }
+    return best;
+  }
+
   return null;
 }

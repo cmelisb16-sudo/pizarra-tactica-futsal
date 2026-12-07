@@ -127,6 +127,13 @@ test('hitTestToken y hitTestDrawing detectan fichas y trazos en metros', () => {
   const hitBall = hitTestToken({ x: 14.3, y: 10 }, tokens);
   assert.equal(hitBall?.id, 'ball');
 
+  // En móvil (escala pequeña + radio táctil mínimo 22px) facilita agarrar el balón cerca
+  const touchHit = hitTestToken({ x: 15.5, y: 10 }, [{ id: 'ball', team: 'ball', x: 14.3, y: 10 }], {
+    scale: 14,
+    minScreenRadiusPx: 22,
+  });
+  assert.equal(touchHit?.id, 'ball');
+
   const drawings = [
     { id: 'd1', type: 'pass', x1: 10, y1: 10, x2: 20, y2: 10 },
     { id: 'd2', type: 'zone', x1: 25, y1: 5, x2: 30, y2: 12 },

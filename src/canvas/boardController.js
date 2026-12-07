@@ -25,6 +25,8 @@ export class BoardController {
     this.activeDrawing = null;
     this.isErasing = false;
     this.animationFrameOverride = null;
+    this._lastTapTime = 0;
+    this._lastTapTokenId = null;
 
     this._bindEvents();
     this._observeResize();
@@ -48,6 +50,9 @@ export class BoardController {
 
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.coords.update(cssW, cssH, dpr, this.store.state.viewMode, this.store.state.orientation);
+    if (this.callbacks.onResize) {
+      this.callbacks.onResize(this.coords);
+    }
     this.render();
   }
 
@@ -124,7 +129,11 @@ export class BoardController {
 
     // Permitir arrastrar fichas directamente en modo 'select', o si se pulsa Alt
     if (tool === 'select' || e.altKey) {
-      const hit = hitTestToken(worldPt, frame.tokens);
+      const hitOpts = {
+        scale: this.coords.scale,
+        minScreenRadiusPx: e.pointerType === 'touch' ? 22 : 14,
+      };
+      const hit = hitTestToken(worldPt, frame.tokens, hitOpts);
       if (hit) {
         this.canvas.setPointerCapture(e.pointerId);
         this.draggingTokenId = hit.id;
@@ -238,7 +247,9 @@ export class BoardController {
     }
 
     if (this.draggingTokenId) {
-      if (this.dragMoved) {
+      const releasedId = this.draggingTokenId;
+      const moved = this.dragMoved;
+      if (moved) {
         this.store.notify(true);
       } else {
         // Si no hubo desplazamiento real, descartar snapshot vacío
@@ -248,6 +259,22 @@ export class BoardController {
       this.dragMoved = false;
       this._updateCursor('grab');
       this.render();
+
+      // Doble toque en pantallas táctiles para editar dorsal / rol sin depender de dblclick nativo
+      if (!moved && e.pointerType !== 'mouse') {
+        const now = performance.now();
+        if (this._lastTapTokenId === releasedId && now - this._lastTapTime <= 340) {
+          this._lastTapTime = 0;
+          this._lastTapTokenId = null;
+          const token = this.store.currentFrame.tokens.find((t) => t.id === releasedId);
+          if (token && (token.team === 'home' || token.team === 'away') && this.callbacks.onEditToken) {
+            this.callbacks.onEditToken(token);
+          }
+        } else {
+          this._lastTapTime = now;
+          this._lastTapTokenId = releasedId;
+        }
+      }
       return;
     }
 

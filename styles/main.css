@@ -42,9 +42,11 @@ button:disabled {
 
 .app-shell {
   display: grid;
-  grid-template-rows: var(--topbar-h) 1fr var(--timeline-h);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr) var(--timeline-h);
   height: 100dvh;
-  width: 100vw;
+  width: 100%;
+  max-inline-size: 100%;
   overflow: hidden;
 }
 
@@ -54,8 +56,10 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
   background: var(--bg-bar);
   border-bottom: 1px solid var(--border-subtle);
   z-index: 20;
@@ -66,8 +70,17 @@ button:disabled {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
+}
+
+.topbar-left {
+  flex: 1 1 auto;
+}
+
+.topbar-center,
+.topbar-right {
+  flex-shrink: 0;
 }
 
 .brand {
@@ -112,12 +125,14 @@ button:disabled {
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 5px 9px;
-  font-size: 13.5px;
+  padding: 5px 8px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
-  min-width: 160px;
-  max-width: 260px;
+  flex: 1 1 110px;
+  min-width: 72px;
+  width: clamp(90px, 16vw, 230px);
+  max-width: 240px;
   transition: background var(--ease-fast), border-color var(--ease-fast);
 }
 
@@ -140,10 +155,11 @@ button:disabled {
   border-radius: var(--radius-sm);
   padding: 2px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .segmented-btn {
-  padding: 4px 10px;
+  padding: 4px 9px;
   border-radius: 4px;
   font-size: 12px;
   font-weight: 600;
@@ -168,6 +184,7 @@ button:disabled {
   justify-content: center;
   gap: 6px;
   height: 32px;
+  min-width: 32px;
   padding: 0 9px;
   border-radius: var(--radius-sm);
   background: var(--bg-panel);
@@ -177,6 +194,7 @@ button:disabled {
   font-weight: 600;
   transition: all var(--ease-fast);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .icon-btn:hover:not(:disabled) {
@@ -211,7 +229,7 @@ button:disabled {
 
 .surface-select {
   height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   background: var(--bg-panel);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -219,6 +237,8 @@ button:disabled {
   font-weight: 600;
   color: var(--text-primary);
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .surface-select:focus {
@@ -237,14 +257,19 @@ button:disabled {
 
 .workspace {
   display: grid;
-  grid-template-columns: var(--tooldock-w) 1fr var(--drawer-w);
+  grid-template-columns: var(--tooldock-w) minmax(0, 1fr) var(--drawer-w);
+  min-width: 0;
   min-height: 0;
   position: relative;
   overflow: hidden;
 }
 
 .workspace.drawer-collapsed {
-  grid-template-columns: var(--tooldock-w) 1fr 0px;
+  grid-template-columns: var(--tooldock-w) minmax(0, 1fr) 0px;
+}
+
+.drawer-backdrop {
+  display: none;
 }
 
 /* --- Dock vertical izquierdo de herramientas --- */
@@ -612,8 +637,10 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 0 14px;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
   background: var(--bg-bar);
   border-top: 1px solid var(--border-subtle);
   z-index: 15;
@@ -631,8 +658,10 @@ button:disabled {
   align-items: center;
   gap: 6px;
   overflow-x: auto;
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   padding: 4px 2px;
+  scrollbar-width: thin;
 }
 
 .frame-chip {
@@ -810,14 +839,44 @@ button:disabled {
 
 /* --- Responsive para tablets y pantallas móviles --- */
 
-@media (max-width: 1024px) {
+@media (max-width: 1240px) {
   .brand-sub,
   .hide-md {
     display: none;
   }
 
+  .topbar {
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .topbar-left,
+  .topbar-center,
+  .topbar-right {
+    gap: 5px;
+  }
+
+  .icon-btn {
+    padding: 0 8px;
+  }
+
+  .segmented-btn {
+    padding: 4px 7px;
+  }
+}
+
+@media (max-width: 1024px) {
   .workspace {
-    grid-template-columns: var(--tooldock-w) 1fr 0px;
+    grid-template-columns: var(--tooldock-w) minmax(0, 1fr) 0px;
+  }
+
+  .workspace:not(.drawer-collapsed) .drawer-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.48);
+    backdrop-filter: blur(2px);
+    z-index: 25;
   }
 
   .workspace:not(.drawer-collapsed) .tactical-drawer {
@@ -831,14 +890,38 @@ button:disabled {
   }
 }
 
+@media (max-width: 920px) {
+  .play-title-input {
+    display: none;
+  }
+
+  .mobile-drawer-controls {
+    display: block;
+  }
+}
+
 @media (max-width: 768px) {
   .app-shell {
-    grid-template-rows: 48px 1fr calc(48px + env(safe-area-inset-bottom));
+    grid-template-rows: calc(48px + env(safe-area-inset-top, 0px)) minmax(0, 1fr) calc(52px + env(safe-area-inset-bottom, 0px));
   }
 
   .topbar {
-    padding: 0 8px;
-    gap: 6px;
+    padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
+    gap: 5px;
+  }
+
+  .topbar-left {
+    flex: 0 0 auto;
+  }
+
+  .topbar-center {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .topbar-right {
+    gap: 4px;
   }
 
   .brand {
@@ -866,14 +949,14 @@ button:disabled {
   /* En móvil: barra de herramientas horizontal arriba + pista vertical al 100% de anchura */
   .workspace,
   .workspace.drawer-collapsed {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .tooldock {
     flex-direction: row;
     align-items: center;
-    padding: 6px 8px;
+    padding: 6px max(8px, env(safe-area-inset-right, 0px)) 6px max(8px, env(safe-area-inset-left, 0px));
     gap: 6px;
     border-right: none;
     border-bottom: 1px solid var(--border-subtle);
@@ -894,8 +977,8 @@ button:disabled {
   }
 
   .tool-btn {
-    width: 38px;
-    height: 36px;
+    width: 40px;
+    height: 38px;
   }
 
   .tool-kbd {
@@ -913,14 +996,14 @@ button:disabled {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     padding: 0 2px;
     flex-shrink: 0;
   }
 
   .color-swatch {
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     flex-shrink: 0;
   }
 
@@ -932,39 +1015,87 @@ button:disabled {
   }
 
   .stroke-btn {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
   }
 
   .stroke-line {
     width: 16px;
   }
 
+  /* HUD discreto en las esquinas superiores para no tapar nunca ninguna portería en vista vertical */
   .canvas-hud {
-    left: 8px;
-    bottom: 8px;
+    top: 6px;
+    bottom: auto;
+    left: 6px;
+    right: 6px;
+    justify-content: space-between;
     gap: 6px;
   }
 
   .hud-pill {
     padding: 3px 7px;
-    font-size: 10.5px;
+    font-size: 10px;
+    background: rgba(9, 16, 29, 0.7);
   }
 
   .timeline-bar {
-    padding: 0 8px env(safe-area-inset-bottom);
+    padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
     gap: 6px;
   }
 
   .frame-chip {
-    height: 30px;
+    height: 34px;
     padding: 0 10px;
     font-size: 11.5px;
   }
 
   .icon-btn {
-    height: 30px;
+    height: 34px;
+    min-width: 34px;
     padding: 0 8px;
     font-size: 11.5px;
+  }
+
+  .segmented-btn {
+    padding: 5px 7px;
+    font-size: 11.5px;
+  }
+}
+
+@media (max-width: 380px) {
+  .topbar {
+    gap: 3px;
+    padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px));
+  }
+
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+  }
+
+  .icon-btn {
+    height: 32px;
+    min-width: 30px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .segmented-btn {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 768px) {
+  .tool-btn {
+    width: 44px;
+    height: 40px;
+  }
+
+  .formation-btn,
+  .quick-btn,
+  .play-card {
+    min-height: 44px;
   }
 }

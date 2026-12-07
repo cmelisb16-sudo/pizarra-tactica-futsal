@@ -37,6 +37,7 @@ class FutsalBoardApp {
       onEditToken: (token) => this._openTokenModal(token),
       onRequestText: (pt) => this._openTextModal(pt),
       onStopPlayback: () => this.animator.stop(),
+      onResize: () => this._syncOrientationLabel(),
     });
 
     this.animator = new PlayAnimator(this.store, (animFrame) => {
@@ -95,6 +96,7 @@ class FutsalBoardApp {
       importJsonInput: document.getElementById('import-json-input'),
       toggleDrawerBtn: document.getElementById('toggle-drawer-btn'),
       closeDrawerBtn: document.getElementById('close-drawer-btn'),
+      drawerBackdrop: document.getElementById('drawer-backdrop'),
       toolsContainer: document.getElementById('tool-buttons-container'),
       colorsContainer: document.getElementById('color-swatches-container'),
       strokeContainer: document.getElementById('stroke-buttons-container'),
@@ -237,7 +239,7 @@ class FutsalBoardApp {
     });
     this.els.redoBtn.addEventListener('click', () => {
       this.animator.stop();
-      if (this.store.redo()) this._toast('Acción rehacha');
+      if (this.store.redo()) this._toast('Acción rehecha');
     });
 
     // Exportar / Importar
@@ -270,7 +272,7 @@ class FutsalBoardApp {
     });
 
     // Panel lateral
-    const toggleDrawer = (forceCollapse) => {
+    this._toggleDrawer = (forceCollapse) => {
       const collapsed =
         typeof forceCollapse === 'boolean'
           ? this.els.workspace.classList.toggle('drawer-collapsed', forceCollapse)
@@ -278,9 +280,12 @@ class FutsalBoardApp {
       this.els.toggleDrawerBtn.classList.toggle('is-active', !collapsed);
       setTimeout(() => this.board.resize(), 40);
     };
-    this.els.toggleDrawerBtn.addEventListener('click', () => toggleDrawer());
+    this.els.toggleDrawerBtn.addEventListener('click', () => this._toggleDrawer());
     if (this.els.closeDrawerBtn) {
-      this.els.closeDrawerBtn.addEventListener('click', () => toggleDrawer(true));
+      this.els.closeDrawerBtn.addEventListener('click', () => this._toggleDrawer(true));
+    }
+    if (this.els.drawerBackdrop) {
+      this.els.drawerBackdrop.addEventListener('click', () => this._toggleDrawer(true));
     }
 
     // Dock de herramientas
@@ -323,6 +328,7 @@ class FutsalBoardApp {
       this.store.applyFormation(btn.dataset.formation, this.targetTeam);
       const teamLabel = this.targetTeam === 'home' ? 'Local' : 'Rival';
       this._toast(`Sistema ${FORMATIONS[btn.dataset.formation].name} aplicado (${teamLabel})`);
+      if (window.innerWidth <= 1024) this._toggleDrawer(true);
     });
 
     this.els.togglePjBtn.addEventListener('click', () => {
@@ -349,6 +355,7 @@ class FutsalBoardApp {
       this.animator.stop();
       this.store.loadSamplePlay(card.dataset.play);
       this._toast(`Jugada cargada: ${this.store.state.title}`);
+      if (window.innerWidth <= 1024) this._toggleDrawer(true);
     });
 
     // Timeline y reproducción
@@ -457,6 +464,9 @@ class FutsalBoardApp {
 
       if (e.key === 'Escape') {
         this._closeModals();
+        if (window.innerWidth <= 1024 && !this.els.workspace.classList.contains('drawer-collapsed')) {
+          this._toggleDrawer(true);
+        }
         this.store.setTool('select');
         return;
       }
@@ -508,12 +518,7 @@ class FutsalBoardApp {
     this.els.orientationBtns.forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.orientation === state.orientation);
     });
-    if (this.els.mobileOrientLabel) {
-      const effectiveVertical =
-        state.orientation === 'vertical' ||
-        (state.orientation === 'auto' && window.innerHeight > window.innerWidth);
-      this.els.mobileOrientLabel.textContent = effectiveVertical ? '↕ Vert' : '↔ Horiz';
-    }
+    this._syncOrientationLabel(state.orientation);
 
     this.els.viewFullBtn.classList.toggle('is-active', state.viewMode === 'full');
     this.els.viewHalfBtn.classList.toggle('is-active', state.viewMode === 'half');
@@ -572,6 +577,17 @@ class FutsalBoardApp {
       this.els.playLabel.textContent = 'Reproducir';
       this.els.playIcon.innerHTML = `<polygon points="6 4 20 12 6 20 6 4"/>`;
     }
+  }
+
+  _syncOrientationLabel(orientation = this.store.state.orientation) {
+    if (!this.els.mobileOrientLabel) return;
+    const effectiveVertical =
+      orientation === 'vertical' ||
+      (orientation === 'auto' &&
+        (this.coords.cssWidth > 0 && this.coords.cssHeight > 0
+          ? this.coords.cssHeight > this.coords.cssWidth
+          : window.innerHeight > window.innerWidth));
+    this.els.mobileOrientLabel.textContent = effectiveVertical ? '↕ Vert' : '↔ Horiz';
   }
 
   _updateCoordsHUD(worldPt) {
