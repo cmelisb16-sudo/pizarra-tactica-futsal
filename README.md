@@ -76,6 +76,21 @@ npm run dev
 # Abrir http://localhost:8080 en el navegador
 ```
 
+## Aplicación Web Progresiva (PWA) y Uso Offline
+
+La pizarra está configurada como **PWA instalable** diseñada para trabajar en pabellones sin cobertura ni Wi-Fi:
+
+- **Instalable** en Android, iOS/iPadOS (*Añadir a pantalla de inicio*), ChromeOS y escritorio mediante [manifest.webmanifest](./manifest.webmanifest) e iconos propios (`192×192`, `512×512`, `maskable` y `apple-touch-icon`).
+- **Offline-first** mediante [sw.js](./sw.js): precachea el *App Shell* completo con rutas relativas (`./`) y sirve actualizaciones en segundo plano (*Stale-While-Revalidate*).
+- **Botón nativo «Instalar»** integrado en la barra superior cuando el navegador detecta disponibilidad (`beforeinstallprompt`).
+
+## Publicación en GitHub Pages
+
+El proyecto incluye [.nojekyll](./.nojekyll) y el flujo automático [.github/workflows/deploy-pages.yml](./.github/workflows/deploy-pages.yml):
+
+1. En cada `push` a `main`, GitHub Actions ejecuta `npm test` (pruebas tácticas + validación PWA).
+2. Si las pruebas pasan, empaqueta el sitio estático y lo publica automáticamente mediante `actions/deploy-pages`.
+
 ## Flujo de Trabajo Git
 
-El repositorio está inicializado en la rama `main` siguiendo **Conventional Commits** (`chore:`, `feat(core):`, `feat(canvas):`, `feat(ui):`, `test:`, `docs:`), listo para enlazar un remoto (`git remote add origin <url>`).
+El repositorio está inicializado en la rama `main` siguiendo **Conventional Commits** (`chore:`, `feat(core):`, `feat(canvas):`, `feat(ui):`, `feat(pwa):`, `ci:`, `test:`, `docs:`).
