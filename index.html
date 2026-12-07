@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pizarra Táctica Fútbol Sala 40×20m · Estudio de Entrenador</title>
+  <meta name="description" content="Aplicación web de pizarra táctica profesional para Fútbol Sala con pista reglamentaria FIFA/RFEF 40x20m en HTML5 Canvas, fichas arrastrables, simbología táctica oficial y animación por fases." />
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra superior de control -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F8FAFC" stroke-width="2">
+              <rect x="2" y="5" width="20" height="14" rx="1.5" />
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <circle cx="12" cy="12" r="2.5" />
+              <path d="M2 8.5a3.5 3.5 0 0 1 0 7" />
+              <path d="M22 8.5a3.5 3.5 0 0 0 0 7" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="brand-title">Pizarra Futsal</h1>
+            <span class="brand-sub">FIFA 40×20m</span>
+          </div>
+        </div>
+
+        <input
+          id="play-title-input"
+          class="play-title-input"
+          type="text"
+          aria-label="Título de la jugada"
+          placeholder="Nombre de la jugada..."
+          maxlength="64"
+        />
+      </div>
+
+      <div class="topbar-center">
+        <div class="segmented" role="group" aria-label="Vista de la pista">
+          <button id="view-full-btn" class="segmented-btn is-active" type="button">40×20 Completa</button>
+          <button id="view-half-btn" class="segmented-btn" type="button">20×20 Ofensiva</button>
+        </div>
+
+        <select id="surface-select" class="surface-select" aria-label="Superficie de la pista">
+          <option value="blue">Azul Pabellón</option>
+          <option value="parquet">Parqué Clásico</option>
+          <option value="green">Verde Pista</option>
+        </select>
+
+        <button id="toggle-zones-btn" class="icon-btn" type="button" title="Mostrar zonas funcionales y carriles">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <line x1="9" y1="3" x2="9" y2="21" stroke-dasharray="3 2" />
+            <line x1="15" y1="3" x2="15" y2="21" stroke-dasharray="3 2" />
+          </svg>
+          <span class="hide-md">Zonas</span>
+        </button>
+
+        <button id="toggle-labels-btn" class="icon-btn is-active" type="button" title="Mostrar roles de jugadores (POR, CIE, ALA, PÍV)">
+          <span class="hide-md">Roles</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <button id="undo-btn" class="icon-btn" type="button" title="Deshacer (Ctrl+Z)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+          </svg>
+        </button>
+        <button id="redo-btn" class="icon-btn" type="button" title="Rehacer (Ctrl+Y)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="m15 14 5-5-5-5" />
+            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+          </svg>
+        </button>
+
+        <div class="divider-v" aria-hidden="true"></div>
+
+        <button id="export-png-btn" class="icon-btn" type="button" title="Exportar imagen PNG en alta resolución">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span class="hide-md">PNG</span>
+        </button>
+
+        <button id="export-json-btn" class="icon-btn" type="button" title="Guardar playbook (.json)">
+          <span class="hide-md">JSON</span>
+        </button>
+
+        <button id="import-json-btn" class="icon-btn" type="button" title="Cargar playbook (.json)">
+          <span class="hide-md">Abrir</span>
+        </button>
+        <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+
+        <button id="toggle-drawer-btn" class="icon-btn is-active" type="button" title="Mostrar u ocultar panel táctico">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <line x1="15" y1="3" x2="15" y2="21" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Espacio de trabajo: Dock izquierdo + Canvas 40x20 + Panel táctico -->
+    <main id="workspace" class="workspace">
+      <aside class="tooldock" aria-label="Herramientas tácticas">
+        <div id="tool-buttons-container" style="display:flex;flex-direction:column;gap:4px;align-items:center;"></div>
+
+        <div class="dock-sep"></div>
+
+        <div id="color-swatches-container" class="color-grid" aria-label="Color del trazo"></div>
+
+        <div class="dock-sep"></div>
+
+        <div id="stroke-buttons-container" class="stroke-pills" aria-label="Grosor del trazo">
+          <button class="stroke-btn" data-stroke="2" type="button" title="Trazo fino"><span class="stroke-line" style="height:2px"></span></button>
+          <button class="stroke-btn is-active" data-stroke="3" type="button" title="Trazo medio"><span class="stroke-line" style="height:3.5px"></span></button>
+          <button class="stroke-btn" data-stroke="5" type="button" title="Trazo grueso"><span class="stroke-line" style="height:5px"></span></button>
+        </div>
+
+        <div class="dock-sep"></div>
+
+        <button id="clear-drawings-btn" class="tool-btn" type="button" title="Limpiar todos los trazos de esta fase">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="3 6 5 6 21 6" />
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+            <path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+          </svg>
+        </button>
+      </aside>
+
+      <section class="canvas-stage" aria-label="Pista reglamentaria de Fútbol Sala 40 por 20 metros">
+        <canvas id="tactical-canvas"></canvas>
+
+        <div class="canvas-hud">
+          <div class="hud-pill">
+            <span class="hud-badge-dot"></span>
+            <span id="hud-tool-name">Mover / Seleccionar</span>
+          </div>
+          <div class="hud-pill hud-hint" id="hud-tool-hint">
+            Arrastra fichas y balón. Doble clic en un jugador para editar dorsal o rol.
+          </div>
+          <div class="hud-pill hud-coords" id="hud-coords">
+            40.0m × 20.0m
+          </div>
+        </div>
+      </section>
+
+      <aside class="tactical-drawer" aria-label="Panel del entrenador">
+        <!-- Sección: Sistemas tácticos -->
+        <div class="drawer-section">
+          <div class="drawer-header">
+            <h2 class="drawer-title">Sistemas de Juego</h2>
+            <div class="segmented" role="group" aria-label="Equipo objetivo">
+              <button id="team-home-btn" class="segmented-btn is-active" type="button">Local</button>
+              <button id="team-away-btn" class="segmented-btn" type="button">Rival</button>
+            </div>
+          </div>
+
+          <div id="formations-container" class="formation-grid"></div>
+
+          <div class="quick-actions">
+            <button id="toggle-pj-btn" class="quick-btn is-pj" type="button" title="Activar o desactivar ataque 5v4 con Portero-Jugador">
+              ⚡ Portero-Jugador
+            </button>
+            <button id="add-cone-btn" class="quick-btn" type="button" title="Añadir cono de entrenamiento a la pista">
+              ▲ + Cono
+            </button>
+            <button id="reset-board-btn" class="quick-btn" type="button" style="grid-column: span 2;" title="Restablecer pista y fichas a la colocación inicial">
+              ↺ Reiniciar pizarra
+            </button>
+          </div>
+        </div>
+
+        <!-- Sección: Jugadas Maestras precargadas -->
+        <div class="drawer-section">
+          <div class="drawer-header">
+            <h2 class="drawer-title">Jugadas Maestras</h2>
+          </div>
+          <div id="playbook-container" class="playbook-list"></div>
+        </div>
+
+        <!-- Sección: Consignas del Entrenador -->
+        <div class="drawer-section">
+          <div class="drawer-header">
+            <h2 class="drawer-title">Consignas del Entrenador</h2>
+          </div>
+          <textarea
+            id="coach-notes-input"
+            class="notes-textarea"
+            placeholder="Anota aquí consignas tácticas, vigilancias defensivas o timings de la jugada..."
+          ></textarea>
+        </div>
+
+        <!-- Leyenda rápida -->
+        <div class="drawer-section" style="border-bottom:none;">
+          <div class="drawer-header">
+            <h2 class="drawer-title">Leyenda RFEF / FIFA</h2>
+          </div>
+          <div class="legend-grid">
+            <div class="legend-item"><span class="legend-dot" style="background:#0EA5E9"></span>Local (Azul)</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#E11D48"></span>Rival (Rojo)</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#EAB308"></span>Portero (POR)</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#A3E635"></span>Portero-Jug. (PJ)</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Barra inferior: Secuencia de fases y reproducción animada -->
+    <footer class="timeline-bar" role="contentinfo">
+      <div class="playback-controls">
+        <button id="play-pause-btn" class="icon-btn btn-primary" type="button" title="Reproducir secuencia (Espacio)">
+          <svg id="play-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
+          <span id="play-label">Reproducir</span>
+        </button>
+
+        <select id="speed-select" class="surface-select" style="height:30px;" aria-label="Velocidad de animación">
+          <option value="0.6">0.6×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+      </div>
+
+      <div id="frames-strip" class="frames-strip" role="tablist" aria-label="Fases de la jugada"></div>
+
+      <div class="frame-actions">
+        <button id="add-frame-btn" class="icon-btn" type="button" title="Añadir siguiente fase conservando la posición de los jugadores">
+          + Fase
+        </button>
+        <button id="dup-frame-btn" class="icon-btn" type="button" title="Duplicar fase actual con sus trazos">
+          Duplicar
+        </button>
+        <button id="del-frame-btn" class="icon-btn btn-danger" type="button" title="Eliminar fase actual">
+          Eliminar
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modal de edición de jugador (doble clic) -->
+  <div id="token-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="token-modal-title">
+    <div class="modal-card">
+      <h3 id="token-modal-title" class="modal-title">Editar ficha de jugador</h3>
+      <form id="token-form">
+        <div class="form-field">
+          <label for="token-number-input">Dorsal</label>
+          <input id="token-number-input" class="form-input" type="text" maxlength="3" required />
+        </div>
+        <div class="form-field">
+          <label for="token-role-input">Rol táctico</label>
+          <input id="token-role-input" class="form-input" type="text" maxlength="4" />
+          <div class="role-chips">
+            <button type="button" class="role-chip" data-role="POR">POR</button>
+            <button type="button" class="role-chip" data-role="CIE">CIE</button>
+            <button type="button" class="role-chip" data-role="ALA">ALA</button>
+            <button type="button" class="role-chip" data-role="PÍV">PÍV</button>
+            <button type="button" class="role-chip" data-role="PJ">PJ</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="token-cancel-btn" class="icon-btn">Cancelar</button>
+          <button type="submit" class="icon-btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para añadir etiqueta táctica en pista -->
+  <div id="text-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="text-modal-title">
+    <div class="modal-card">
+      <h3 id="text-modal-title" class="modal-title">Añadir consigna en pista</h3>
+      <form id="text-form">
+        <div class="form-field">
+          <label for="tactical-text-input">Texto breve (ej. PARALELA, 2º PALO, BLOQUEO)</label>
+          <input id="tactical-text-input" class="form-input" type="text" maxlength="32" placeholder="PARALELA" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="text-cancel-btn" class="icon-btn">Cancelar</button>
+          <button type="submit" class="icon-btn btn-primary">Insertar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

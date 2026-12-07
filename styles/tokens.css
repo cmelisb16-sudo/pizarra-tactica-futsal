@@ -1,0 +1,49 @@
+:root {
+  /* Superficies de estudio táctico profesional (slate / grafito atlético) */
+  --bg-app: #09101D;
+  --bg-bar: #0F172A;
+  --bg-panel: #131E33;
+  --bg-elevated: #1B2A46;
+  --bg-hover: #223456;
+  --bg-input: #0C1425;
+
+  /* Bordes */
+  --border-subtle: #1F2E49;
+  --border-strong: #2E4268;
+
+  /* Tipografía y contraste */
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+
+  /* Acentos atléticos */
+  --accent-primary: #38BDF8;
+  --accent-primary-soft: rgba(56, 189, 248, 0.14);
+  --accent-amber: #FACC15;
+  --accent-amber-soft: rgba(250, 204, 21, 0.14);
+  --accent-danger: #FB7185;
+  --accent-danger-soft: rgba(251, 113, 133, 0.14);
+  --accent-success: #4ADE80;
+  --accent-home: #0EA5E9;
+  --accent-away: #E11D48;
+
+  /* Geometría y sombras */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-soft: 0 8px 24px rgba(2, 6, 23, 0.38);
+  --shadow-modal: 0 20px 50px rgba(2, 6, 23, 0.65);
+
+  /* Dimensiones de layout */
+  --topbar-h: 54px;
+  --timeline-h: 54px;
+  --tooldock-w: 60px;
+  --drawer-w: 288px;
+
+  /* Tipografía */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Transiciones */
+  --ease-fast: 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
