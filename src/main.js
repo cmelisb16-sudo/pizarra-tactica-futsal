@@ -5,6 +5,7 @@ import { TacticalStore } from './core/store.js';
 import { PlayAnimator } from './core/animator.js';
 import { BoardController } from './canvas/boardController.js';
 import { exportBoardPNG, downloadPlaybookJSON } from './utils/io.js';
+import { initPWA } from './pwa/registerSW.js';
 
 const TOOL_ICONS = {
   select: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-6.5 1.5L9 20 5 3z"/></svg>`,
@@ -52,6 +53,11 @@ class FutsalBoardApp {
 
     this._syncUI(this.store.state);
     this.board.resize();
+
+    initPWA({
+      installBtn: document.getElementById('install-pwa-btn'),
+      onNotify: (msg) => this._toast(msg),
+    });
   }
 
   _cacheElements() {

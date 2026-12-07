@@ -2,9 +2,18 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Pizarra Táctica Fútbol Sala 40×20m · Estudio de Entrenador</title>
-  <meta name="description" content="Aplicación web de pizarra táctica profesional para Fútbol Sala con pista reglamentaria FIFA/RFEF 40x20m en HTML5 Canvas, fichas arrastrables, simbología táctica oficial y animación por fases." />
+  <meta name="description" content="Aplicación web progresiva de pizarra táctica profesional para Fútbol Sala con pista reglamentaria FIFA/RFEF 40x20m en HTML5 Canvas, fichas arrastrables, simbología táctica oficial y animación por fases offline." />
+  <meta name="theme-color" content="#0F172A" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Pizarra Futsal" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="./styles/tokens.css" />
   <link rel="stylesheet" href="./styles/main.css" />
 </head>
@@ -98,6 +107,14 @@
           <span class="hide-md">Abrir</span>
         </button>
         <input id="import-json-input" type="file" accept="application/json,.json" hidden />
+
+        <button id="install-pwa-btn" class="icon-btn btn-primary" type="button" title="Instalar aplicación en tu dispositivo para uso sin conexión" hidden>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 3v12m0 0-4-4m4 4 4-4" />
+            <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+          </svg>
+          <span class="hide-md">Instalar</span>
+        </button>
 
         <button id="toggle-drawer-btn" class="icon-btn is-active" type="button" title="Mostrar u ocultar panel táctico">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
