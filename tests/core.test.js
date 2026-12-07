@@ -92,6 +92,17 @@ test('TacticalStore gestiona Undo/Redo, sistemas reflejados para el rival y fase
   assert.equal(homePJ.isFlyingGK, true);
   assert.equal(homePJ.role, 'PJ');
 
+  // Añadir / eliminar jugadores y conos (protegiendo siempre el balón)
+  const newPlayer = store.addPlayer('home');
+  assert.equal(newPlayer.team, 'home');
+  assert.equal(store.state.selectedTokenId, newPlayer.id);
+  const newCone = store.addCone();
+  assert.equal(newCone.team, 'cone');
+  assert.equal(store.state.selectedTokenId, newCone.id);
+  assert.equal(store.removeToken(newCone.id), true);
+  assert.equal(store.removeToken(newPlayer.id), true);
+  assert.equal(store.removeToken('ball'), false);
+
   // Gestión de fases
   store.addFrame(false);
   assert.equal(store.state.frames.length, 2);

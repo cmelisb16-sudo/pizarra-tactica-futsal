@@ -3,7 +3,7 @@
  * Diseñado para funcionar en pabellones sin cobertura ni Wi-Fi y bajo
  * cualquier subruta (incluido GitHub Pages /<repo>/).
  */
-const CACHE_NAME = 'pizarra-futsal-v1.2.1';
+const CACHE_NAME = 'pizarra-futsal-v1.3.0';
 
 const PRECACHE_ASSETS = [
   './',

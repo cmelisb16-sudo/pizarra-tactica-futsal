@@ -168,58 +168,99 @@ function _getPlayerColors(token) {
 
 function _drawBall(ctx, coords, token, { isDragging, isSelected, isHovered }) {
   const pt = coords.worldToScreen(token.x, token.y);
-  const baseR = Math.max(7.5, coords.metersToPx(COURT_SPEC.ballRadius));
+  const baseR = Math.max(9.5, coords.metersToPx(COURT_SPEC.ballRadius));
   const r = isDragging ? baseR * 1.18 : baseR;
-  const liftY = isDragging ? -3 : 0;
+  const cx = pt.x;
+  const cy = pt.y + (isDragging ? -3 : 0);
 
   ctx.save();
 
   // Sombra
   ctx.beginPath();
-  ctx.arc(pt.x, pt.y + (isDragging ? 6 : 2.5), r * 0.95, 0, Math.PI * 2);
+  ctx.arc(cx, pt.y + (isDragging ? 6 : 2.5), r * 0.95, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
   ctx.fill();
 
   if (isSelected || isHovered || isDragging) {
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y + liftY, r + 4, 0, Math.PI * 2);
+    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
     ctx.strokeStyle = '#FACC15';
     ctx.lineWidth = 2;
     ctx.stroke();
   }
 
-  // Esfera blanca del balón de fútbol sala
-  const grad = ctx.createRadialGradient(
-    pt.x - r * 0.3,
-    pt.y + liftY - r * 0.3,
-    r * 0.1,
-    pt.x,
-    pt.y + liftY,
-    r
-  );
+  // Esfera blanca del balón de fútbol sala con sombreado 3D
+  const grad = ctx.createRadialGradient(cx - r * 0.32, cy - r * 0.34, r * 0.1, cx, cy, r);
   grad.addColorStop(0, '#FFFFFF');
-  grad.addColorStop(1, '#CBD5E1');
+  grad.addColorStop(0.7, '#F1F5F9');
+  grad.addColorStop(1, '#94A3B8');
 
   ctx.beginPath();
-  ctx.arc(pt.x, pt.y + liftY, r, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fillStyle = grad;
   ctx.fill();
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
 
-  // Pentágono central + paneles sutiles
-  ctx.fillStyle = '#1E293B';
+  // Patrón clásico de pentágonos (1 central + 5 perimetrales) recortado a la esfera
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 0.5, 0, Math.PI * 2);
+  ctx.clip();
+
+  const drawPentagon = (px, py, radius, rotOffset) => {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5 + rotOffset;
+      const vx = px + Math.cos(a) * radius;
+      const vy = py + Math.sin(a) * radius;
+      if (i === 0) ctx.moveTo(vx, vy);
+      else ctx.lineTo(vx, vy);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  const innerR = r * 0.35;
+  const outerDist = r * 0.96;
+  const outerR = r * 0.35;
+
+  // Costuras entre el pentágono central y los 5 pentágonos exteriores
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
+  ctx.lineWidth = Math.max(0.8, r * 0.08);
   ctx.beginPath();
   for (let i = 0; i < 5; i++) {
     const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
-    const px = pt.x + Math.cos(a) * r * 0.38;
-    const py = pt.y + liftY + Math.sin(a) * r * 0.38;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+    ctx.moveTo(cx + Math.cos(a) * innerR, cy + Math.sin(a) * innerR);
+    ctx.lineTo(cx + Math.cos(a) * (outerDist - outerR * 0.72), cy + Math.sin(a) * (outerDist - outerR * 0.72));
   }
-  ctx.closePath();
+  ctx.stroke();
+
+  // Pentágono central + 5 pentágonos en el contorno
+  ctx.fillStyle = '#0F172A';
+  drawPentagon(cx, cy, innerR, -Math.PI / 2);
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+    const ox = cx + Math.cos(a) * outerDist;
+    const oy = cy + Math.sin(a) * outerDist;
+    drawPentagon(ox, oy, outerR, a + Math.PI);
+  }
+
+  // Brillo especular sutil
+  const shine = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, 0, cx - r * 0.35, cy - r * 0.35, r * 0.55);
+  shine.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+  shine.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = shine;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
+
+  ctx.restore();
+
+  // Contorno exterior definido
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = Math.max(1.3, r * 0.11);
+  ctx.stroke();
 
   ctx.restore();
 }

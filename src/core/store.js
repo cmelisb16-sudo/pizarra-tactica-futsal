@@ -287,28 +287,63 @@ export class TacticalStore {
     this.notify();
   }
 
+  addPlayer(team = 'home') {
+    this.pushSnapshot();
+    const teamKey = team === 'away' ? 'away' : 'home';
+    const existing = this.currentFrame.tokens.filter((t) => t.team === teamKey);
+    const usedNums = new Set(existing.map((t) => Number(t.number)).filter((n) => Number.isFinite(n) && n > 0));
+    let nextNum = 2;
+    while (usedNums.has(nextNum)) nextNum += 1;
+
+    const slot = existing.length % 5;
+    const baseX = teamKey === 'home' ? 16 : 24;
+    const x = Number((baseX + (slot - 2) * 1.3).toFixed(2));
+    const y = Number((6 + slot * 2.1).toFixed(2));
+
+    const token = {
+      id: uid(teamKey === 'home' ? 'h' : 'a'),
+      team: teamKey,
+      number: String(nextNum),
+      role: 'ALA',
+      isGK: false,
+      isFlyingGK: false,
+      x: Math.max(2, Math.min(38, x)),
+      y: Math.max(2, Math.min(18, y)),
+    };
+    this.currentFrame.tokens.push(token);
+    this.state.selectedTokenId = token.id;
+    this.notify();
+    return token;
+  }
+
   addCone() {
     this.pushSnapshot();
     const offset = (this.currentFrame.tokens.filter((t) => t.team === 'cone').length % 5) * 1.4;
-    this.currentFrame.tokens.push({
+    const token = {
       id: uid('cone'),
       team: 'cone',
       number: '',
       role: 'CONO',
-      x: 20 + offset - 2.8,
+      x: Number((20 + offset - 2.8).toFixed(2)),
       y: 10,
-    });
+    };
+    this.currentFrame.tokens.push(token);
+    this.state.selectedTokenId = token.id;
     this.notify();
+    return token;
   }
 
   removeToken(tokenId) {
-    if (tokenId === 'ball') return;
+    if (!tokenId) return false;
+    const target = this.currentFrame.tokens.find((t) => t.id === tokenId);
+    if (!target || target.team === 'ball') return false;
     this.pushSnapshot();
     this.currentFrame.tokens = this.currentFrame.tokens.filter((t) => t.id !== tokenId);
     if (this.state.selectedTokenId === tokenId) {
       this.state.selectedTokenId = null;
     }
     this.notify();
+    return true;
   }
 
   // --- Sistemas tácticos (Formaciones) ---

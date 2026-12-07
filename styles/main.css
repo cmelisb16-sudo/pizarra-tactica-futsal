@@ -419,6 +419,53 @@ button:disabled {
   z-index: 5;
 }
 
+/* Barra contextual flotante al seleccionar un jugador o un cono */
+.selection-bar {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px 5px 11px;
+  background: rgba(15, 23, 42, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 10px;
+  box-shadow: var(--shadow-soft);
+  z-index: 12;
+}
+
+.selection-bar.hidden {
+  display: none;
+}
+
+.selection-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  padding-right: 4px;
+}
+
+.selection-bar .icon-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.quick-btn.is-video {
+  background: var(--accent-primary-soft);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: var(--accent-primary);
+}
+
+.icon-btn.is-recording {
+  background: var(--accent-danger-soft);
+  border-color: rgba(251, 113, 133, 0.65);
+  color: var(--accent-danger);
+}
+
 .hud-pill {
   background: rgba(9, 16, 29, 0.78);
   backdrop-filter: blur(8px);
@@ -786,6 +833,29 @@ button:disabled {
   margin-top: 16px;
 }
 
+.modal-actions-split {
+  justify-content: space-between;
+}
+
+.modal-card-video {
+  width: min(460px, 94vw);
+}
+
+.video-preview {
+  width: 100%;
+  max-height: 56dvh;
+  border-radius: var(--radius-md);
+  background: #020617;
+  border: 1px solid var(--border-subtle);
+  display: block;
+}
+
+.video-meta {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
 /* --- Toast de confirmación --- */
 
 .toast {
@@ -1035,6 +1105,19 @@ button:disabled {
     right: 6px;
     justify-content: space-between;
     gap: 6px;
+  }
+
+  .selection-bar {
+    left: 50%;
+    right: auto;
+    bottom: 8px;
+    transform: translateX(-50%);
+    max-width: calc(100% - 16px);
+  }
+
+  .selection-bar .icon-btn {
+    height: 32px;
+    padding: 0 9px;
   }
 
   .hud-pill {

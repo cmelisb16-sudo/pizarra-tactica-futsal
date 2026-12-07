@@ -4,7 +4,7 @@ import { CoordinateSystem } from './core/coordinateSystem.js';
 import { TacticalStore } from './core/store.js';
 import { PlayAnimator } from './core/animator.js';
 import { BoardController } from './canvas/boardController.js';
-import { exportBoardPNG, downloadPlaybookJSON } from './utils/io.js';
+import { exportBoardPNG, downloadPlaybookJSON, recordPlayVideo, triggerDownload } from './utils/io.js';
 import { initPWA } from './pwa/registerSW.js';
 
 const TOOL_ICONS = {
@@ -28,6 +28,8 @@ class FutsalBoardApp {
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
     this.toastTimer = null;
+    this.isRecordingVideo = false;
+    this.lastRecordedVideo = null;
 
     this._cacheElements();
     this._buildStaticControls();
@@ -89,6 +91,7 @@ class FutsalBoardApp {
       redoBtn: document.getElementById('redo-btn'),
       exportPngBtn: document.getElementById('export-png-btn'),
       mobilePngBtn: document.getElementById('mobile-png-btn'),
+      mobileVideoBtn: document.getElementById('mobile-video-btn'),
       exportJsonBtn: document.getElementById('export-json-btn'),
       mobileJsonBtn: document.getElementById('mobile-json-btn'),
       importJsonBtn: document.getElementById('import-json-btn'),
@@ -104,10 +107,15 @@ class FutsalBoardApp {
       hudToolName: document.getElementById('hud-tool-name'),
       hudToolHint: document.getElementById('hud-tool-hint'),
       hudCoords: document.getElementById('hud-coords'),
+      selectionBar: document.getElementById('selection-bar'),
+      selectionLabel: document.getElementById('selection-label'),
+      selectionEditBtn: document.getElementById('selection-edit-btn'),
+      selectionDeleteBtn: document.getElementById('selection-delete-btn'),
       teamHomeBtn: document.getElementById('team-home-btn'),
       teamAwayBtn: document.getElementById('team-away-btn'),
       formationsContainer: document.getElementById('formations-container'),
       togglePjBtn: document.getElementById('toggle-pj-btn'),
+      addPlayerBtn: document.getElementById('add-player-btn'),
       addConeBtn: document.getElementById('add-cone-btn'),
       resetBoardBtn: document.getElementById('reset-board-btn'),
       playbookContainer: document.getElementById('playbook-container'),
@@ -115,6 +123,8 @@ class FutsalBoardApp {
       playPauseBtn: document.getElementById('play-pause-btn'),
       playIcon: document.getElementById('play-icon'),
       playLabel: document.getElementById('play-label'),
+      recordVideoBtn: document.getElementById('record-video-btn'),
+      recordVideoLabel: document.getElementById('record-video-label'),
       speedSelect: document.getElementById('speed-select'),
       framesStrip: document.getElementById('frames-strip'),
       addFrameBtn: document.getElementById('add-frame-btn'),
@@ -124,11 +134,18 @@ class FutsalBoardApp {
       tokenForm: document.getElementById('token-form'),
       tokenNumberInput: document.getElementById('token-number-input'),
       tokenRoleInput: document.getElementById('token-role-input'),
+      tokenDeleteBtn: document.getElementById('token-delete-btn'),
       tokenCancelBtn: document.getElementById('token-cancel-btn'),
       textModal: document.getElementById('text-modal'),
       textForm: document.getElementById('text-form'),
       textInput: document.getElementById('tactical-text-input'),
       textCancelBtn: document.getElementById('text-cancel-btn'),
+      videoModal: document.getElementById('video-modal'),
+      videoPreview: document.getElementById('video-preview'),
+      videoMeta: document.getElementById('video-meta'),
+      videoCloseBtn: document.getElementById('video-close-btn'),
+      videoDownloadBtn: document.getElementById('video-download-btn'),
+      videoShareBtn: document.getElementById('video-share-btn'),
       toast: document.getElementById('toast'),
     };
   }
@@ -337,10 +354,42 @@ class FutsalBoardApp {
       this._toast(`Portero-Jugador alternado (${this.targetTeam === 'home' ? 'Local' : 'Rival'})`);
     });
 
+    if (this.els.addPlayerBtn) {
+      this.els.addPlayerBtn.addEventListener('click', () => {
+        this.animator.stop();
+        const player = this.store.addPlayer(this.targetTeam);
+        const label = this.targetTeam === 'home' ? 'Local' : 'Rival';
+        this._toast(`Jugador #${player.number} añadido (${label})`);
+        if (window.innerWidth <= 1024) this._toggleDrawer(true);
+      });
+    }
+
     this.els.addConeBtn.addEventListener('click', () => {
+      this.animator.stop();
       this.store.addCone();
-      this._toast('Cono añadido al centro de la pista');
+      this._toast('Cono añadido (tócalo para mover o eliminar)');
+      if (window.innerWidth <= 1024) this._toggleDrawer(true);
     });
+
+    // Barra contextual flotante de ficha seleccionada (jugadores y conos)
+    if (this.els.selectionEditBtn) {
+      this.els.selectionEditBtn.addEventListener('click', () => {
+        const token = this.store.currentFrame.tokens.find((t) => t.id === this.store.state.selectedTokenId);
+        if (token && (token.team === 'home' || token.team === 'away')) {
+          this._openTokenModal(token);
+        }
+      });
+    }
+    if (this.els.selectionDeleteBtn) {
+      this.els.selectionDeleteBtn.addEventListener('click', () => {
+        const token = this.store.currentFrame.tokens.find((t) => t.id === this.store.state.selectedTokenId);
+        if (token && token.team !== 'ball') {
+          this.animator.stop();
+          this.store.removeToken(token.id);
+          this._toast(token.team === 'cone' ? 'Cono eliminado' : `Jugador #${token.number || ''} eliminado`);
+        }
+      });
+    }
 
     this.els.resetBoardBtn.addEventListener('click', () => {
       this.animator.stop();
@@ -366,6 +415,16 @@ class FutsalBoardApp {
       }
       this.animator.toggle();
     });
+
+    if (this.els.recordVideoBtn) {
+      this.els.recordVideoBtn.addEventListener('click', () => this._handleRecordVideo());
+    }
+    if (this.els.mobileVideoBtn) {
+      this.els.mobileVideoBtn.addEventListener('click', () => {
+        if (window.innerWidth <= 1024) this._toggleDrawer(true);
+        this._handleRecordVideo();
+      });
+    }
 
     this.els.speedSelect.addEventListener('change', (e) => {
       this.store.setPlaybackSpeed(Number(e.target.value));
@@ -399,6 +458,15 @@ class FutsalBoardApp {
 
     // Modal edición de ficha
     this.els.tokenCancelBtn.addEventListener('click', () => this._closeModals());
+    if (this.els.tokenDeleteBtn) {
+      this.els.tokenDeleteBtn.addEventListener('click', () => {
+        if (!this.editingTokenId) return;
+        this.animator.stop();
+        this.store.removeToken(this.editingTokenId);
+        this._closeModals();
+        this._toast('Jugador eliminado');
+      });
+    }
     this.els.tokenModal.addEventListener('click', (e) => {
       if (e.target === this.els.tokenModal) this._closeModals();
     });
@@ -440,6 +508,48 @@ class FutsalBoardApp {
       }
       this._closeModals();
     });
+
+    // Modal de vídeo grabado y compartición
+    if (this.els.videoCloseBtn) {
+      this.els.videoCloseBtn.addEventListener('click', () => this._closeVideoModal());
+    }
+    if (this.els.videoModal) {
+      this.els.videoModal.addEventListener('click', (e) => {
+        if (e.target === this.els.videoModal) this._closeVideoModal();
+      });
+    }
+    if (this.els.videoDownloadBtn) {
+      this.els.videoDownloadBtn.addEventListener('click', () => {
+        if (!this.lastRecordedVideo) return;
+        triggerDownload(this.lastRecordedVideo.url, this.lastRecordedVideo.filename);
+        this._toast(`Vídeo descargado (${this.lastRecordedVideo.ext.toUpperCase()})`);
+      });
+    }
+    if (this.els.videoShareBtn) {
+      this.els.videoShareBtn.addEventListener('click', async () => {
+        const rec = this.lastRecordedVideo;
+        if (!rec) return;
+        if (rec.file && typeof navigator.share === 'function') {
+          try {
+            const shareData = {
+              title: this.store.state.title || 'Jugada de Fútbol Sala',
+              text: `${this.store.state.title || 'Jugada táctica'} — Pizarra Futsal 40×20m`,
+              files: [rec.file],
+            };
+            if (!navigator.canShare || navigator.canShare({ files: [rec.file] })) {
+              await navigator.share(shareData);
+              this._toast('Vídeo compartido');
+              return;
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+        // Fallback seguro si el navegador no soporta compartir archivos directamente
+        triggerDownload(rec.url, rec.filename);
+        this._toast('Vídeo descargado: ya puedes enviarlo por WhatsApp');
+      });
+    }
   }
 
   _bindKeyboardShortcuts() {
@@ -481,9 +591,9 @@ class FutsalBoardApp {
         const selected = this.store.state.selectedTokenId;
         if (selected) {
           const token = this.store.currentFrame.tokens.find((t) => t.id === selected);
-          if (token && token.team === 'cone') {
+          if (token && token.team !== 'ball') {
             this.store.removeToken(selected);
-            this._toast('Cono eliminado');
+            this._toast(token.team === 'cone' ? 'Cono eliminado' : `Jugador #${token.number || ''} eliminado`);
           }
         }
         return;
@@ -577,6 +687,27 @@ class FutsalBoardApp {
       this.els.playLabel.textContent = 'Reproducir';
       this.els.playIcon.innerHTML = `<polygon points="6 4 20 12 6 20 6 4"/>`;
     }
+
+    // Barra contextual de ficha seleccionada (jugadores y conos)
+    if (this.els.selectionBar) {
+      const selected = state.selectedTokenId
+        ? this.store.currentFrame.tokens.find((t) => t.id === state.selectedTokenId)
+        : null;
+      if (selected && selected.team !== 'ball' && !state.isPlaying) {
+        this.els.selectionBar.classList.remove('hidden');
+        const isPlayer = selected.team === 'home' || selected.team === 'away';
+        this.els.selectionEditBtn.hidden = !isPlayer;
+        if (isPlayer) {
+          const teamName = selected.team === 'home' ? 'Local' : 'Rival';
+          const rolePart = selected.role ? ` · ${selected.role}` : '';
+          this.els.selectionLabel.textContent = `${teamName} #${selected.number || '?'}${rolePart}`;
+        } else {
+          this.els.selectionLabel.textContent = 'Cono';
+        }
+      } else {
+        this.els.selectionBar.classList.add('hidden');
+      }
+    }
   }
 
   _syncOrientationLabel(orientation = this.store.state.orientation) {
@@ -617,9 +748,95 @@ class FutsalBoardApp {
     this.els.textInput.focus();
   }
 
+  async _handleRecordVideo() {
+    if (this.isRecordingVideo) return;
+    if (this.store.state.frames.length < 2) {
+      this._toast('Añade al menos 2 fases (+ Fase) para grabar un vídeo de la jugada');
+      return;
+    }
+
+    this.animator.stop();
+    this.isRecordingVideo = true;
+    if (this.els.recordVideoBtn) {
+      this.els.recordVideoBtn.disabled = true;
+      this.els.recordVideoBtn.classList.add('is-recording');
+    }
+    if (this.els.recordVideoLabel) {
+      this.els.recordVideoLabel.textContent = 'Grabando...';
+    }
+    this._toast('Grabando vídeo de la jugada...');
+
+    try {
+      const result = await recordPlayVideo(this.store, this.coords.isVertical, {
+        onProgress: (ratio) => {
+          if (this.els.recordVideoLabel) {
+            this.els.recordVideoLabel.textContent = `Grabando ${Math.round(ratio * 100)}%`;
+          }
+        },
+      });
+      this._openVideoModal(result);
+    } catch (err) {
+      this._toast(err.message || 'No se pudo grabar el vídeo en este navegador');
+    } finally {
+      this.isRecordingVideo = false;
+      if (this.els.recordVideoBtn) {
+        this.els.recordVideoBtn.disabled = false;
+        this.els.recordVideoBtn.classList.remove('is-recording');
+      }
+      if (this.els.recordVideoLabel) {
+        this.els.recordVideoLabel.textContent = 'Vídeo';
+      }
+    }
+  }
+
+  _openVideoModal(recorded) {
+    this._releaseRecordedVideo();
+    this.lastRecordedVideo = recorded;
+    if (this.els.videoPreview) {
+      this.els.videoPreview.src = recorded.url;
+      this.els.videoPreview.play().catch(() => {});
+    }
+    if (this.els.videoMeta) {
+      const dims = this.coords.isVertical ? '720×1280 (Vertical)' : '1280×720 (HD)';
+      const secs = (recorded.durationMs / 1000).toFixed(1);
+      const sizeKb = Math.max(1, Math.round(recorded.blob.size / 1024));
+      this.els.videoMeta.textContent = `${recorded.ext.toUpperCase()} · ${dims} · ${secs}s · ${sizeKb} KB`;
+    }
+    if (this.els.videoShareBtn) {
+      const canNativeShare =
+        typeof navigator.share === 'function' &&
+        recorded.file &&
+        (!navigator.canShare || navigator.canShare({ files: [recorded.file] }));
+      this.els.videoShareBtn.textContent = canNativeShare ? 'Compartir (WhatsApp...)' : 'Descargar y compartir';
+    }
+    if (this.els.videoModal) {
+      this.els.videoModal.classList.remove('hidden');
+    }
+  }
+
+  _closeVideoModal() {
+    if (this.els.videoPreview) {
+      this.els.videoPreview.pause();
+      this.els.videoPreview.removeAttribute('src');
+      this.els.videoPreview.load();
+    }
+    if (this.els.videoModal) {
+      this.els.videoModal.classList.add('hidden');
+    }
+    this._releaseRecordedVideo();
+  }
+
+  _releaseRecordedVideo() {
+    if (this.lastRecordedVideo?.url) {
+      URL.revokeObjectURL(this.lastRecordedVideo.url);
+    }
+    this.lastRecordedVideo = null;
+  }
+
   _closeModals() {
     this.els.tokenModal.classList.add('hidden');
     this.els.textModal.classList.add('hidden');
+    this._closeVideoModal();
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
   }
