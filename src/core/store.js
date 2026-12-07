@@ -1,0 +1,459 @@
+import { createDefaultTokens, FORMATIONS, SAMPLE_PLAYS } from '../config/formations.js';
+
+const STORAGE_KEY = 'pizarra_futsal_40x20_state_v1';
+const MAX_HISTORY = 50;
+
+function deepClone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function uid(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/**
+ * Almacén de estado reactivo para la pizarra táctica:
+ * gestiona fases (keyframes), trazos, herramientas activas,
+ * pila Undo/Redo y persistencia automática en localStorage.
+ */
+export class TacticalStore {
+  constructor() {
+    this.listeners = new Set();
+    this.undoStack = [];
+    this.redoStack = [];
+    this.state = this._createInitialState();
+    this._hydrateFromStorage();
+  }
+
+  _createInitialState() {
+    return {
+      title: 'Pizarra Libre · 40×20m',
+      notes: 'Usa las herramientas de la izquierda para dibujar desmarques, pases, conducciones o bloqueos. Añade fases en la barra inferior para animar la jugada.',
+      viewMode: 'full',       // 'full' | 'half'
+      surface: 'blue',        // 'blue' | 'parquet' | 'green'
+      showZones: false,       // Superposición de zonas funcionales y carriles
+      showLabels: true,       // Mostrar roles (POR, CIE, ALA, PÍV)
+      activeTool: 'select',
+      activeColor: '#FACC15',
+      strokeWidth: 3,
+      selectedTokenId: null,
+      playbackSpeed: 1,
+      isPlaying: false,
+      currentFrameIndex: 0,
+      frames: [
+        {
+          id: uid('frame'),
+          name: 'Fase 1',
+          tokens: createDefaultTokens(),
+          drawings: [],
+        },
+      ],
+    };
+  }
+
+  _hydrateFromStorage() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved && Array.isArray(saved.frames) && saved.frames.length > 0) {
+        this.state = {
+          ...this.state,
+          ...saved,
+          isPlaying: false,
+          selectedTokenId: null,
+          currentFrameIndex: Math.min(saved.currentFrameIndex || 0, saved.frames.length - 1),
+        };
+      }
+    } catch {
+      // Ignorar datos corruptos en localStorage
+    }
+  }
+
+  _persist() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const toSave = {
+        title: this.state.title,
+        notes: this.state.notes,
+        viewMode: this.state.viewMode,
+        surface: this.state.surface,
+        showZones: this.state.showZones,
+        showLabels: this.state.showLabels,
+        activeColor: this.state.activeColor,
+        strokeWidth: this.state.strokeWidth,
+        currentFrameIndex: this.state.currentFrameIndex,
+        frames: this.state.frames,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+    } catch {
+      // Sin espacio o modo privado
+    }
+  }
+
+  subscribe(fn) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  notify(persist = true) {
+    if (persist) this._persist();
+    for (const fn of this.listeners) {
+      fn(this.state);
+    }
+  }
+
+  get currentFrame() {
+    return this.state.frames[this.state.currentFrameIndex];
+  }
+
+  get canUndo() {
+    return this.undoStack.length > 0;
+  }
+
+  get canRedo() {
+    return this.redoStack.length > 0;
+  }
+
+  /** Guarda una instantánea reversible antes de una mutación táctica */
+  pushSnapshot() {
+    this.undoStack.push({
+      frames: deepClone(this.state.frames),
+      currentFrameIndex: this.state.currentFrameIndex,
+      title: this.state.title,
+      notes: this.state.notes,
+    });
+    if (this.undoStack.length > MAX_HISTORY) {
+      this.undoStack.shift();
+    }
+    this.redoStack.length = 0;
+  }
+
+  undo() {
+    if (!this.canUndo) return false;
+    this.redoStack.push({
+      frames: deepClone(this.state.frames),
+      currentFrameIndex: this.state.currentFrameIndex,
+      title: this.state.title,
+      notes: this.state.notes,
+    });
+    const prev = this.undoStack.pop();
+    this.state.frames = prev.frames;
+    this.state.currentFrameIndex = Math.min(prev.currentFrameIndex, prev.frames.length - 1);
+    this.state.title = prev.title;
+    this.state.notes = prev.notes;
+    this.state.selectedTokenId = null;
+    this.notify();
+    return true;
+  }
+
+  redo() {
+    if (!this.canRedo) return false;
+    this.undoStack.push({
+      frames: deepClone(this.state.frames),
+      currentFrameIndex: this.state.currentFrameIndex,
+      title: this.state.title,
+      notes: this.state.notes,
+    });
+    const next = this.redoStack.pop();
+    this.state.frames = next.frames;
+    this.state.currentFrameIndex = Math.min(next.currentFrameIndex, next.frames.length - 1);
+    this.state.title = next.title;
+    this.state.notes = next.notes;
+    this.state.selectedTokenId = null;
+    this.notify();
+    return true;
+  }
+
+  // --- Ajustes de interfaz y pista ---
+
+  setTool(toolId) {
+    this.state.activeTool = toolId;
+    this.notify(false);
+  }
+
+  setColor(color) {
+    this.state.activeColor = color;
+    this.notify();
+  }
+
+  setStrokeWidth(width) {
+    this.state.strokeWidth = Number(width);
+    this.notify();
+  }
+
+  setViewMode(mode) {
+    this.state.viewMode = mode === 'half' ? 'half' : 'full';
+    this.notify();
+  }
+
+  setSurface(surface) {
+    this.state.surface = surface;
+    this.notify();
+  }
+
+  toggleZones() {
+    this.state.showZones = !this.state.showZones;
+    this.notify();
+  }
+
+  toggleLabels() {
+    this.state.showLabels = !this.state.showLabels;
+    this.notify();
+  }
+
+  setTitle(title) {
+    this.state.title = title;
+    this.notify();
+  }
+
+  setNotes(notes) {
+    this.state.notes = notes;
+    this.notify();
+  }
+
+  setPlaybackSpeed(speed) {
+    this.state.playbackSpeed = Number(speed);
+    this.notify(false);
+  }
+
+  setPlaying(isPlaying) {
+    this.state.isPlaying = isPlaying;
+    this.notify(false);
+  }
+
+  selectToken(tokenId) {
+    this.state.selectedTokenId = tokenId;
+    this.notify(false);
+  }
+
+  // --- Gestión de fichas (jugadores, balón, material) ---
+
+  moveToken(tokenId, x, y, recordSnapshot = false) {
+    if (recordSnapshot) this.pushSnapshot();
+    const token = this.currentFrame.tokens.find((t) => t.id === tokenId);
+    if (!token) return;
+    token.x = Number(x.toFixed(2));
+    token.y = Number(y.toFixed(2));
+    this.notify(recordSnapshot);
+  }
+
+  updateTokenMeta(tokenId, { number, role, isGK, isFlyingGK }) {
+    this.pushSnapshot();
+    const token = this.currentFrame.tokens.find((t) => t.id === tokenId);
+    if (!token) return;
+    if (typeof number === 'string') token.number = number.slice(0, 3);
+    if (typeof role === 'string') token.role = role.toUpperCase().slice(0, 4);
+    if (typeof isGK === 'boolean') token.isGK = isGK;
+    if (typeof isFlyingGK === 'boolean') token.isFlyingGK = isFlyingGK;
+    // Propagar dorsal/rol al mismo jugador en todas las fases para consistencia
+    for (const frame of this.state.frames) {
+      const sibling = frame.tokens.find((t) => t.id === tokenId);
+      if (sibling) {
+        sibling.number = token.number;
+        sibling.role = token.role;
+      }
+    }
+    this.notify();
+  }
+
+  toggleFlyingGK(team = 'home') {
+    this.pushSnapshot();
+    const gk = this.currentFrame.tokens.find((t) => t.team === team && (t.isGK || t.isFlyingGK));
+    if (!gk) return;
+    if (gk.isFlyingGK) {
+      gk.isFlyingGK = false;
+      gk.isGK = true;
+      gk.role = 'POR';
+      gk.x = team === 'home' ? 2.4 : 37.6;
+      gk.y = 10.0;
+    } else {
+      gk.isFlyingGK = true;
+      gk.isGK = false;
+      gk.role = 'PJ';
+      gk.x = team === 'home' ? 23.0 : 17.0;
+      gk.y = 10.0;
+    }
+    this.notify();
+  }
+
+  addCone() {
+    this.pushSnapshot();
+    const offset = (this.currentFrame.tokens.filter((t) => t.team === 'cone').length % 5) * 1.4;
+    this.currentFrame.tokens.push({
+      id: uid('cone'),
+      team: 'cone',
+      number: '',
+      role: 'CONO',
+      x: 20 + offset - 2.8,
+      y: 10,
+    });
+    this.notify();
+  }
+
+  removeToken(tokenId) {
+    if (tokenId === 'ball') return;
+    this.pushSnapshot();
+    this.currentFrame.tokens = this.currentFrame.tokens.filter((t) => t.id !== tokenId);
+    if (this.state.selectedTokenId === tokenId) {
+      this.state.selectedTokenId = null;
+    }
+    this.notify();
+  }
+
+  // --- Sistemas tácticos (Formaciones) ---
+
+  applyFormation(formationId, team = 'home') {
+    const formation = FORMATIONS[formationId];
+    if (!formation) return;
+    this.pushSnapshot();
+
+    const teamTokens = this.currentFrame.tokens.filter((t) => t.team === team);
+    formation.positions.forEach((pos, idx) => {
+      const token = teamTokens[idx];
+      if (!token) return;
+      token.x = team === 'home' ? pos.x : Number((40 - pos.x).toFixed(2));
+      token.y = team === 'home' ? pos.y : Number((20 - pos.y).toFixed(2));
+      token.role = pos.role;
+      token.isGK = pos.isGK;
+      token.isFlyingGK = pos.isFlyingGK;
+    });
+
+    if (formation.ball && team === 'home') {
+      const ball = this.currentFrame.tokens.find((t) => t.team === 'ball');
+      if (ball) {
+        ball.x = formation.ball.x;
+        ball.y = formation.ball.y;
+      }
+    }
+
+    if (formationId === '5v4' || formationId === 'corner' || formationId === 'kickin') {
+      if (team === 'home') this.state.viewMode = 'half';
+    }
+
+    this.notify();
+  }
+
+  // --- Dibujos y trazos tácticos ---
+
+  addDrawing(drawing) {
+    this.pushSnapshot();
+    const item = { id: uid('draw'), ...drawing };
+    this.currentFrame.drawings.push(item);
+    this.notify();
+    return item;
+  }
+
+  removeDrawing(drawingId) {
+    const exists = this.currentFrame.drawings.some((d) => d.id === drawingId);
+    if (!exists) return;
+    this.pushSnapshot();
+    this.currentFrame.drawings = this.currentFrame.drawings.filter((d) => d.id !== drawingId);
+    this.notify();
+  }
+
+  clearDrawings() {
+    if (this.currentFrame.drawings.length === 0) return;
+    this.pushSnapshot();
+    this.currentFrame.drawings = [];
+    this.notify();
+  }
+
+  resetBoard() {
+    this.pushSnapshot();
+    this.state.title = 'Pizarra Libre · 40×20m';
+    this.state.notes = '';
+    this.state.viewMode = 'full';
+    this.state.currentFrameIndex = 0;
+    this.state.selectedTokenId = null;
+    this.state.frames = [
+      {
+        id: uid('frame'),
+        name: 'Fase 1',
+        tokens: createDefaultTokens(),
+        drawings: [],
+      },
+    ];
+    this.notify();
+  }
+
+  // --- Gestión de fases (Playbook / Animación) ---
+
+  setFrameIndex(index) {
+    if (index < 0 || index >= this.state.frames.length) return;
+    this.state.currentFrameIndex = index;
+    this.state.selectedTokenId = null;
+    this.notify();
+  }
+
+  addFrame(copyDrawings = false) {
+    this.pushSnapshot();
+    const base = this.currentFrame;
+    const nextNum = this.state.frames.length + 1;
+    const newFrame = {
+      id: uid('frame'),
+      name: `Fase ${nextNum}`,
+      tokens: deepClone(base.tokens),
+      drawings: copyDrawings ? deepClone(base.drawings) : [],
+    };
+    this.state.frames.splice(this.state.currentFrameIndex + 1, 0, newFrame);
+    this.state.currentFrameIndex += 1;
+    this.notify();
+  }
+
+  deleteCurrentFrame() {
+    if (this.state.frames.length <= 1) return;
+    this.pushSnapshot();
+    this.state.frames.splice(this.state.currentFrameIndex, 1);
+    this.state.currentFrameIndex = Math.max(0, this.state.currentFrameIndex - 1);
+    this.notify();
+  }
+
+  loadSamplePlay(playId) {
+    const play = SAMPLE_PLAYS.find((p) => p.id === playId);
+    if (!play) return;
+    this.pushSnapshot();
+    this.state.title = play.title;
+    this.state.notes = play.notes;
+    this.state.viewMode = play.viewMode || 'full';
+    this.state.frames = deepClone(play.frames);
+    this.state.currentFrameIndex = 0;
+    this.state.selectedTokenId = null;
+    this.notify();
+  }
+
+  exportPlaybookJSON() {
+    return JSON.stringify(
+      {
+        schema: 'pizarra-futsal-40x20/v1',
+        exportedAt: new Date().toISOString(),
+        title: this.state.title,
+        notes: this.state.notes,
+        viewMode: this.state.viewMode,
+        surface: this.state.surface,
+        frames: this.state.frames,
+      },
+      null,
+      2
+    );
+  }
+
+  importPlaybookJSON(jsonString) {
+    const data = JSON.parse(jsonString);
+    if (!data || !Array.isArray(data.frames) || data.frames.length === 0) {
+      throw new Error('Archivo JSON no válido: faltan las fases de la jugada.');
+    }
+    this.pushSnapshot();
+    this.state.title = data.title || 'Jugada importada';
+    this.state.notes = data.notes || '';
+    if (data.viewMode === 'full' || data.viewMode === 'half') {
+      this.state.viewMode = data.viewMode;
+    }
+    if (data.surface) this.state.surface = data.surface;
+    this.state.frames = deepClone(data.frames);
+    this.state.currentFrameIndex = 0;
+    this.state.selectedTokenId = null;
+    this.notify();
+  }
+}
