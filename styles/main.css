@@ -783,7 +783,32 @@ button:disabled {
   transform: translateX(-50%) translateY(0);
 }
 
-/* --- Responsive para tablets y pantallas estrechas --- */
+.tool-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.orientation-mobile,
+.mobile-drawer-controls,
+.show-sm {
+  display: none;
+}
+
+.mobile-settings-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quick-btn.is-active {
+  background: var(--accent-primary-soft);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--accent-primary);
+}
+
+/* --- Responsive para tablets y pantallas móviles --- */
 
 @media (max-width: 1024px) {
   .brand-sub,
@@ -800,21 +825,146 @@ button:disabled {
     right: 0;
     top: 0;
     bottom: 0;
-    width: min(300px, 82vw);
+    width: min(310px, 86vw);
     z-index: 30;
-    box-shadow: -12px 0 32px rgba(2, 6, 23, 0.55);
+    box-shadow: -12px 0 32px rgba(2, 6, 23, 0.65);
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 768px) {
+  .app-shell {
+    grid-template-rows: 48px 1fr calc(48px + env(safe-area-inset-bottom));
+  }
+
   .topbar {
     padding: 0 8px;
     gap: 6px;
   }
-  .play-title-input {
-    display: none;
+
+  .brand {
+    padding-right: 0;
+    border-right: none;
   }
+
+  .brand-text,
+  .play-title-input,
+  .orientation-desktop,
+  .hide-sm,
   .hud-hint {
     display: none;
+  }
+
+  .orientation-mobile,
+  .show-sm {
+    display: inline-flex;
+  }
+
+  .mobile-drawer-controls {
+    display: block;
+  }
+
+  /* En móvil: barra de herramientas horizontal arriba + pista vertical al 100% de anchura */
+  .workspace,
+  .workspace.drawer-collapsed {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .tooldock {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 8px;
+    gap: 6px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .tooldock::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tool-group {
+    flex-direction: row;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .tool-btn {
+    width: 38px;
+    height: 36px;
+  }
+
+  .tool-kbd {
+    display: none;
+  }
+
+  .dock-sep {
+    width: 1px;
+    height: 24px;
+    margin: 0 2px;
+    flex-shrink: 0;
+  }
+
+  .color-grid {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 0 2px;
+    flex-shrink: 0;
+  }
+
+  .color-swatch {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .stroke-pills {
+    flex-direction: row;
+    width: auto;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .stroke-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  .stroke-line {
+    width: 16px;
+  }
+
+  .canvas-hud {
+    left: 8px;
+    bottom: 8px;
+    gap: 6px;
+  }
+
+  .hud-pill {
+    padding: 3px 7px;
+    font-size: 10.5px;
+  }
+
+  .timeline-bar {
+    padding: 0 8px env(safe-area-inset-bottom);
+    gap: 6px;
+  }
+
+  .frame-chip {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  .icon-btn {
+    height: 30px;
+    padding: 0 8px;
+    font-size: 11.5px;
   }
 }

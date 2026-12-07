@@ -30,6 +30,7 @@ export class TacticalStore {
       title: 'Pizarra Libre · 40×20m',
       notes: 'Usa las herramientas de la izquierda para dibujar desmarques, pases, conducciones o bloqueos. Añade fases en la barra inferior para animar la jugada.',
       viewMode: 'full',       // 'full' | 'half'
+      orientation: 'auto',    // 'auto' | 'vertical' | 'horizontal'
       surface: 'blue',        // 'blue' | 'parquet' | 'green'
       showZones: false,       // Superposición de zonas funcionales y carriles
       showLabels: true,       // Mostrar roles (POR, CIE, ALA, PÍV)
@@ -78,6 +79,7 @@ export class TacticalStore {
         title: this.state.title,
         notes: this.state.notes,
         viewMode: this.state.viewMode,
+        orientation: this.state.orientation,
         surface: this.state.surface,
         showZones: this.state.showZones,
         showLabels: this.state.showLabels,
@@ -186,6 +188,13 @@ export class TacticalStore {
   setViewMode(mode) {
     this.state.viewMode = mode === 'half' ? 'half' : 'full';
     this.notify();
+  }
+
+  setOrientation(mode) {
+    if (mode === 'vertical' || mode === 'horizontal' || mode === 'auto') {
+      this.state.orientation = mode;
+      this.notify();
+    }
   }
 
   setSurface(surface) {

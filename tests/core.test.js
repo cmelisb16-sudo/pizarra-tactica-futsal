@@ -38,6 +38,30 @@ test('CoordinateSystem convierte metros <-> píxeles con precisión bidirecciona
   const backPen = coords.screenToWorld(penSpot.x, penSpot.y);
   assert.ok(Math.abs(backPen.x - 34) < 1e-6);
   assert.ok(Math.abs(backPen.y - 10) < 1e-6);
+
+  // Modo automático en pantalla móvil vertical (390x640): debe activar orientación vertical
+  coords.update(390, 640, 2, 'full', 'auto');
+  assert.equal(coords.isVertical, true);
+  // Portería rival (x=40) arriba (menor Y de pantalla) y portería local (x=0) abajo
+  const topGoal = coords.worldToScreen(40, 10);
+  const botGoal = coords.worldToScreen(0, 10);
+  assert.ok(topGoal.y < botGoal.y, 'En vertical el ataque (x=40) debe quedar en la parte superior');
+  // Banda izquierda (y=0) a la izquierda y banda derecha (y=20) a la derecha
+  const leftWing = coords.worldToScreen(20, 0);
+  const rightWing = coords.worldToScreen(20, 20);
+  assert.ok(leftWing.x < rightWing.x, 'En vertical la banda izquierda (y=0) debe quedar a la izquierda');
+  // Precisión bidireccional en vertical (incluyendo media pista)
+  const vPt = coords.worldToScreen(28.5, 4.2);
+  const vBack = coords.screenToWorld(vPt.x, vPt.y);
+  assert.ok(Math.abs(vBack.x - 28.5) < 1e-6);
+  assert.ok(Math.abs(vBack.y - 4.2) < 1e-6);
+
+  coords.update(390, 640, 2, 'half', 'vertical');
+  assert.equal(coords.isVertical, true);
+  const hvPt = coords.worldToScreen(34, 10);
+  const hvBack = coords.screenToWorld(hvPt.x, hvPt.y);
+  assert.ok(Math.abs(hvBack.x - 34) < 1e-6);
+  assert.ok(Math.abs(hvBack.y - 10) < 1e-6);
 });
 
 test('TacticalStore gestiona Undo/Redo, sistemas reflejados para el rival y fases', () => {

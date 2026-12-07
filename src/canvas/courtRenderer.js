@@ -2,25 +2,44 @@ import { COURT_SPEC, COURT_SURFACES, TACTICAL_ZONES } from '../config/courtSpec.
 
 /**
  * Renderizador de pista reglamentaria de Fútbol Sala 40m × 20m (normativa FIFA / RFEF).
- * Todas las medidas se calculan desde metros reales a través de CoordinateSystem.
+ * Soporta orientación horizontal (40x20) y vertical (20x40 atacando hacia arriba)
+ * aplicando una rotación rígida exacta de -90° alineada al subpíxel con CoordinateSystem.
  */
 export function renderCourt(ctx, coords, { surface = 'blue', showZones = false } = {}) {
   const palette = COURT_SURFACES[surface] || COURT_SURFACES.blue;
   const S = COURT_SPEC;
-  const p = (x, y) => coords.worldToScreen(x, y);
-  const m = (meters) => coords.metersToPx(meters);
+  const scale = coords.scale;
+  const m = (meters) => meters * scale;
 
   ctx.save();
 
-  // 1. Fondo general de pabellón y zona de seguridad
+  // 1. Fondo general de pabellón (siempre en coordenadas de pantalla)
   ctx.fillStyle = palette.surround;
   ctx.fillRect(0, 0, coords.cssWidth, coords.cssHeight);
 
+  // Transformación rígida de la geometría de pista:
+  // En vertical, (wx * scale, wy * scale) -> (offsetX + wy * scale, offsetY + (L - wx) * scale)
+  ctx.save();
+  if (coords.isVertical) {
+    ctx.translate(coords.offsetX, coords.offsetY + S.length * scale);
+    ctx.rotate(-Math.PI / 2);
+  } else {
+    ctx.translate(coords.offsetX, coords.offsetY);
+  }
+
+  const p = (wx, wy) => ({ x: wx * scale, y: wy * scale });
+  const localCoords = {
+    worldToScreen: p,
+    metersToPx: m,
+    viewMode: coords.viewMode,
+    isVertical: coords.isVertical,
+  };
+
+  // Marco exterior del pabellón (zona de seguridad)
   const surTL = p(-S.marginX, -S.marginY);
   const surW = m(S.length + S.marginX * 2);
   const surH = m(S.width + S.marginY * 2);
 
-  // Marco exterior del pabellón
   ctx.fillStyle = palette.surroundAccent;
   ctx.beginPath();
   ctx.roundRect(surTL.x, surTL.y, surW, surH, Math.max(6, m(0.45)));
@@ -39,7 +58,6 @@ export function renderCourt(ctx, coords, { surface = 'blue', showZones = false }
   if (surface === 'parquet') {
     _drawParquetSurface(ctx, pitchTL.x, pitchTL.y, pitchW, pitchH, palette, m);
   } else {
-    // Franjas sutiles cada 4 metros para referencia espacial del entrenador
     const stripCount = 10;
     const stripW = pitchW / stripCount;
     for (let i = 0; i < stripCount; i++) {
@@ -50,42 +68,35 @@ export function renderCourt(ctx, coords, { surface = 'blue', showZones = false }
 
   // Relleno sutil en ambas áreas de penalti (6m)
   ctx.fillStyle = palette.areaFill;
-  _tracePenaltyArea(ctx, coords, 'left');
+  _tracePenaltyArea(ctx, localCoords, 'left');
   ctx.fill();
-  _tracePenaltyArea(ctx, coords, 'right');
+  _tracePenaltyArea(ctx, localCoords, 'right');
   ctx.fill();
 
-  // Sutil brillo de iluminación de pabellón en el centro
+  // Brillo sutil de iluminación de pabellón
   const center = p(S.length / 2, S.width / 2);
-  const sheen = ctx.createRadialGradient(
-    center.x,
-    center.y,
-    m(2),
-    center.x,
-    center.y,
-    m(22)
-  );
+  const sheen = ctx.createRadialGradient(center.x, center.y, m(2), center.x, center.y, m(22));
   sheen.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
   sheen.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
   ctx.fillStyle = sheen;
   ctx.fillRect(pitchTL.x, pitchTL.y, pitchW, pitchH);
 
-  // 3. Superposición opcional de zonas tácticas y carriles
+  // Líneas divisorias de zonas tácticas dentro del clip de pista
   if (showZones) {
-    _drawTacticalZones(ctx, coords, palette);
+    _drawTacticalZoneLines(ctx, localCoords, palette);
   }
 
   ctx.restore();
 
   // 4. Líneas reglamentarias (8 cm reales con grosor mínimo legible)
-  const lw = Math.max(1.6, m(S.lineWidth));
+  const lw = Math.max(1.5, m(S.lineWidth));
   ctx.strokeStyle = palette.line;
   ctx.fillStyle = palette.line;
   ctx.lineWidth = lw;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
 
-  // Perímetro de pista (líneas de banda y líneas de meta)
+  // Perímetro de pista
   ctx.strokeRect(pitchTL.x, pitchTL.y, pitchW, pitchH);
 
   // Línea de medio campo (X = 20m)
@@ -102,27 +113,34 @@ export function renderCourt(ctx, coords, { surface = 'blue', showZones = false }
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(center.x, center.y, Math.max(2.6, m(S.spotRadius * 1.15)), 0, Math.PI * 2);
+  ctx.arc(center.x, center.y, Math.max(2.4, m(S.spotRadius * 1.15)), 0, Math.PI * 2);
   ctx.fill();
 
   // Áreas de penalti reglamentarias (cuartos de círculo de 6m + recta de 3m)
-  _tracePenaltyArea(ctx, coords, 'left');
+  _tracePenaltyArea(ctx, localCoords, 'left');
   ctx.stroke();
-  _tracePenaltyArea(ctx, coords, 'right');
+  _tracePenaltyArea(ctx, localCoords, 'right');
   ctx.stroke();
 
   // Puntos de penalti (6m), doble penalti (10m) y marcas de 5m para portero
-  _drawPenaltyMarks(ctx, coords, lw);
+  _drawPenaltyMarks(ctx, localCoords, lw);
 
   // Cuadrantes de saque de esquina (0.25m) y marcas exteriores de 5m
-  _drawCornersAndMarks(ctx, coords, lw);
+  _drawCornersAndMarks(ctx, localCoords, lw);
 
-  // Zonas de sustituciones (5m desde línea media, 5m de longitud, marcas de 80cm)
-  _drawSubstitutionZones(ctx, coords, palette, lw);
+  // Zonas de sustituciones (5m desde línea media, marcas de 80cm)
+  _drawSubstitutionZones(ctx, localCoords, palette, lw);
 
   // Porterías reglamentarias (3m × 1m) con postes y red
-  _drawGoal(ctx, coords, 'left', lw);
-  _drawGoal(ctx, coords, 'right', lw);
+  _drawGoal(ctx, localCoords, 'left', lw);
+  _drawGoal(ctx, localCoords, 'right', lw);
+
+  ctx.restore();
+
+  // 5. Etiquetas de zonas tácticas siempre horizontales y legibles (en coordenadas de pantalla)
+  if (showZones) {
+    _drawTacticalZoneLabels(ctx, coords, palette);
+  }
 
   ctx.restore();
 }
@@ -131,15 +149,13 @@ function _drawParquetSurface(ctx, x, y, w, h, palette, m) {
   ctx.fillStyle = palette.pitchA;
   ctx.fillRect(x, y, w, h);
 
-  // Lamas horizontales de madera
-  const plankH = Math.max(6, m(0.55));
+  const plankH = Math.max(5, m(0.55));
   for (let py = y, row = 0; py < y + h; py += plankH, row++) {
     ctx.fillStyle = row % 2 === 0 ? palette.pitchA : palette.pitchB;
     ctx.fillRect(x, py, w, plankH);
     ctx.fillStyle = 'rgba(72, 42, 16, 0.08)';
     ctx.fillRect(x, py, w, 1);
 
-    // Juntas verticales alternas entre lamas
     const offset = (row % 3) * m(1.6);
     const step = m(4.8);
     ctx.fillStyle = 'rgba(72, 42, 16, 0.09)';
@@ -153,8 +169,8 @@ function _tracePenaltyArea(ctx, coords, side) {
   const S = COURT_SPEC;
   const p = (x, y) => coords.worldToScreen(x, y);
   const r = coords.metersToPx(S.penaltyRadius);
-  const topPostY = S.width / 2 - S.goalWidth / 2;    // 8.5m
-  const botPostY = S.width / 2 + S.goalWidth / 2;    // 11.5m
+  const topPostY = S.width / 2 - S.goalWidth / 2;
+  const botPostY = S.width / 2 + S.goalWidth / 2;
 
   ctx.beginPath();
   if (side === 'left') {
@@ -180,40 +196,25 @@ function _drawPenaltyMarks(ctx, coords, lw) {
   const S = COURT_SPEC;
   const p = (x, y) => coords.worldToScreen(x, y);
   const m = (meters) => coords.metersToPx(meters);
-  const spotR = Math.max(2.4, m(S.spotRadius));
+  const spotR = Math.max(2.2, m(S.spotRadius));
   const halfTick = Math.max(3, m(0.25));
   const yMid = S.width / 2;
 
-  // Izquierda: 6m, 10m y marca de portero a 5m
-  const spotsLeft = [S.penaltySpotDist, S.secondPenaltyDist];
-  for (const dist of spotsLeft) {
+  for (const dist of [S.penaltySpotDist, S.secondPenaltyDist, S.length - S.penaltySpotDist, S.length - S.secondPenaltyDist]) {
     const pt = p(dist, yMid);
     ctx.beginPath();
     ctx.arc(pt.x, pt.y, spotR, 0, Math.PI * 2);
     ctx.fill();
   }
-  const gkL = p(S.gkMarkDist, yMid);
-  ctx.lineWidth = Math.max(1.3, lw * 0.85);
-  ctx.beginPath();
-  ctx.moveTo(gkL.x, gkL.y - halfTick);
-  ctx.lineTo(gkL.x, gkL.y + halfTick);
-  ctx.stroke();
 
-  // Derecha: 34m (6m), 30m (10m) y marca de portero a 35m (5m)
-  const spotsRight = [S.length - S.penaltySpotDist, S.length - S.secondPenaltyDist];
-  for (const dist of spotsRight) {
-    const pt = p(dist, yMid);
+  ctx.lineWidth = Math.max(1.2, lw * 0.85);
+  for (const gkX of [S.gkMarkDist, S.length - S.gkMarkDist]) {
+    const gk = p(gkX, yMid);
     ctx.beginPath();
-    ctx.arc(pt.x, pt.y, spotR, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(gk.x, gk.y - halfTick);
+    ctx.lineTo(gk.x, gk.y + halfTick);
+    ctx.stroke();
   }
-  const gkR = p(S.length - S.gkMarkDist, yMid);
-  ctx.beginPath();
-  ctx.moveTo(gkR.x, gkR.y - halfTick);
-  ctx.lineTo(gkR.x, gkR.y + halfTick);
-  ctx.stroke();
-
-  // Marcas laterales de 5m respecto al doble penalti (opcional FIFA 10m)
   ctx.lineWidth = lw;
 }
 
@@ -221,9 +222,8 @@ function _drawCornersAndMarks(ctx, coords, lw) {
   const S = COURT_SPEC;
   const p = (x, y) => coords.worldToScreen(x, y);
   const m = (meters) => coords.metersToPx(meters);
-  const cr = Math.max(4, m(S.cornerRadius));
+  const cr = Math.max(3.5, m(S.cornerRadius));
 
-  // Cuadrantes de córner
   const corners = [
     { x: 0, y: 0, a0: 0, a1: Math.PI / 2 },
     { x: S.length, y: 0, a0: Math.PI / 2, a1: Math.PI },
@@ -237,26 +237,18 @@ function _drawCornersAndMarks(ctx, coords, lw) {
     ctx.stroke();
   }
 
-  // Marcas exteriores de 5m desde los córners (para distancia reglamentaria en saques de esquina)
-  const tickOut = m(0.42);
-  const gap = m(0.18);
-  ctx.lineWidth = Math.max(1.3, lw * 0.85);
-
+  ctx.lineWidth = Math.max(1.2, lw * 0.85);
   const refMarks = [
-    // En líneas de meta (a 5m de las esquinas superior e inferior)
     { x1: -0.18, y1: S.cornerRefDist, x2: -0.6, y2: S.cornerRefDist },
     { x1: -0.18, y1: S.width - S.cornerRefDist, x2: -0.6, y2: S.width - S.cornerRefDist },
     { x1: S.length + 0.18, y1: S.cornerRefDist, x2: S.length + 0.6, y2: S.cornerRefDist },
     { x1: S.length + 0.18, y1: S.width - S.cornerRefDist, x2: S.length + 0.6, y2: S.width - S.cornerRefDist },
-    // En líneas de banda (a 5m de las esquinas izquierda y derecha)
     { x1: S.cornerRefDist, y1: -0.18, x2: S.cornerRefDist, y2: -0.6 },
     { x1: S.length - S.cornerRefDist, y1: -0.18, x2: S.length - S.cornerRefDist, y2: -0.6 },
     { x1: S.cornerRefDist, y1: S.width + 0.18, x2: S.cornerRefDist, y2: S.width + 0.6 },
     { x1: S.length - S.cornerRefDist, y1: S.width + 0.18, x2: S.length - S.cornerRefDist, y2: S.width + 0.6 },
   ];
 
-  void tickOut;
-  void gap;
   for (const mk of refMarks) {
     const a = p(mk.x1, mk.y1);
     const b = p(mk.x2, mk.y2);
@@ -273,18 +265,17 @@ function _drawSubstitutionZones(ctx, coords, palette, lw) {
   const p = (x, y) => coords.worldToScreen(x, y);
   const m = (meters) => coords.metersToPx(meters);
   const midX = S.length / 2;
-  const halfTick = S.subTickLength / 2; // 0.40m dentro y 0.40m fuera
+  const halfTick = S.subTickLength / 2;
 
-  // 4 marcas reglamentarias en la banda de banquillos (Y = 20m)
   const xs = [
-    midX - S.subZoneStart - S.subZoneLength, // 10m
-    midX - S.subZoneStart,                   // 15m
-    midX + S.subZoneStart,                   // 25m
-    midX + S.subZoneStart + S.subZoneLength, // 30m
+    midX - S.subZoneStart - S.subZoneLength,
+    midX - S.subZoneStart,
+    midX + S.subZoneStart,
+    midX + S.subZoneStart + S.subZoneLength,
   ];
 
   ctx.strokeStyle = palette.line;
-  ctx.lineWidth = Math.max(1.5, lw * 0.9);
+  ctx.lineWidth = Math.max(1.4, lw * 0.9);
   for (const x of xs) {
     const a = p(x, S.width - halfTick);
     const b = p(x, S.width + halfTick);
@@ -294,16 +285,15 @@ function _drawSubstitutionZones(ctx, coords, palette, lw) {
     ctx.stroke();
   }
 
-  // Etiquetas discretas de banquillos y mesa cronometradora
-  const fontSize = Math.max(9, Math.min(11, m(0.48)));
+  const fontSize = Math.max(8, Math.min(11, m(0.46)));
   ctx.font = `600 ${fontSize}px Inter, system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
   const badges = [
-    { x: 12.5, text: 'ZONA SUST. LOCAL', showInHalf: false },
+    { x: 12.5, text: 'SUST. LOCAL', showInHalf: false },
     { x: 20.0, text: 'MESA', showInHalf: true },
-    { x: 27.5, text: 'ZONA SUST. RIVAL', showInHalf: true },
+    { x: 27.5, text: 'SUST. RIVAL', showInHalf: true },
   ];
 
   for (const b of badges) {
@@ -319,22 +309,20 @@ function _drawGoal(ctx, coords, side, lw) {
   const p = (x, y) => coords.worldToScreen(x, y);
   const m = (meters) => coords.metersToPx(meters);
 
-  const yTop = S.width / 2 - S.goalWidth / 2; // 8.5m
-  const yBot = S.width / 2 + S.goalWidth / 2; // 11.5m
+  const yTop = S.width / 2 - S.goalWidth / 2;
+  const yBot = S.width / 2 + S.goalWidth / 2;
   const x0 = side === 'left' ? -S.goalDepth : S.length;
   const tl = p(x0, yTop);
   const w = m(S.goalDepth);
   const h = m(S.goalWidth);
 
   ctx.save();
-  // Fondo de portería
   ctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
   ctx.fillRect(tl.x, tl.y, w, h);
 
-  // Malla de red
   ctx.strokeStyle = 'rgba(226, 232, 240, 0.32)';
   ctx.lineWidth = 1;
-  const step = Math.max(5, m(0.28));
+  const step = Math.max(4, m(0.28));
   ctx.beginPath();
   for (let gx = tl.x + step; gx < tl.x + w; gx += step) {
     ctx.moveTo(gx, tl.y);
@@ -346,14 +334,12 @@ function _drawGoal(ctx, coords, side, lw) {
   }
   ctx.stroke();
 
-  // Marco de portería (rojo/blanco característico de fútbol sala)
   ctx.strokeStyle = '#E2E8F0';
-  ctx.lineWidth = Math.max(2.2, lw * 1.25);
+  ctx.lineWidth = Math.max(2, lw * 1.25);
   ctx.strokeRect(tl.x, tl.y, w, h);
 
-  // Postes sobre la línea de meta
   const postX = side === 'left' ? 0 : S.length;
-  const postR = Math.max(2.5, m(0.11));
+  const postR = Math.max(2.3, m(0.11));
   for (const py of [yTop, yBot]) {
     const pt = p(postX, py);
     ctx.fillStyle = '#FFFFFF';
@@ -367,17 +353,15 @@ function _drawGoal(ctx, coords, side, lw) {
   ctx.restore();
 }
 
-function _drawTacticalZones(ctx, coords, palette) {
+function _drawTacticalZoneLines(ctx, coords, palette) {
   const S = COURT_SPEC;
   const p = (x, y) => coords.worldToScreen(x, y);
-  const m = (meters) => coords.metersToPx(meters);
 
   ctx.save();
   ctx.strokeStyle = palette.zoneOverlay;
   ctx.lineWidth = 1.2;
   ctx.setLineDash([6, 6]);
 
-  // Divisiones longitudinales (12m y 28m)
   for (const x of [12, 28]) {
     const a = p(x, 0);
     const b = p(x, S.width);
@@ -387,7 +371,6 @@ function _drawTacticalZones(ctx, coords, palette) {
     ctx.stroke();
   }
 
-  // Carriles horizontales (5.5m y 14.5m)
   for (const y of [5.5, 14.5]) {
     const a = p(0, y);
     const b = p(S.length, y);
@@ -396,21 +379,23 @@ function _drawTacticalZones(ctx, coords, palette) {
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   }
+  ctx.restore();
+}
 
-  ctx.setLineDash([]);
+function _drawTacticalZoneLabels(ctx, coords, palette) {
+  ctx.save();
   ctx.fillStyle = palette.zoneText;
-  const fontSize = Math.max(9, Math.min(11, m(0.46)));
+  const fontSize = Math.max(9, Math.min(11, coords.metersToPx(0.46)));
   ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
+  ctx.textBaseline = 'middle';
 
   for (const z of TACTICAL_ZONES.longitudinal) {
-    const cx = (z.x0 + z.x1) / 2;
     if (coords.viewMode === 'half' && z.x1 <= 18.5) continue;
-    const drawX = coords.viewMode === 'half' && z.x0 < 18.5 ? (18.5 + z.x1) / 2 : cx;
-    const pt = p(drawX, 0.45);
+    const drawX = coords.viewMode === 'half' && z.x0 < 18.5 ? (18.5 + z.x1) / 2 : (z.x0 + z.x1) / 2;
+    const drawY = coords.isVertical ? 10.0 : 0.7;
+    const pt = coords.worldToScreen(drawX, drawY);
     ctx.fillText(z.label, pt.x, pt.y);
   }
-
   ctx.restore();
 }

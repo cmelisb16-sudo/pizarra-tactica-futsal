@@ -51,8 +51,15 @@ class FutsalBoardApp {
       this.board.render();
     });
 
+    // En móvil y tablet iniciar con el panel cerrado para mostrar la pista completa
+    if (window.innerWidth <= 1024) {
+      this.els.workspace.classList.add('drawer-collapsed');
+      this.els.toggleDrawerBtn.classList.remove('is-active');
+    }
+
     this._syncUI(this.store.state);
     this.board.resize();
+    window.addEventListener('resize', () => this._syncUI(this.store.state));
 
     initPWA({
       installBtn: document.getElementById('install-pwa-btn'),
@@ -65,18 +72,29 @@ class FutsalBoardApp {
       workspace: document.getElementById('workspace'),
       canvas: document.getElementById('tactical-canvas'),
       titleInput: document.getElementById('play-title-input'),
+      mobileTitleInput: document.getElementById('mobile-title-input'),
+      mobileOrientBtn: document.getElementById('mobile-orient-btn'),
+      mobileOrientLabel: document.getElementById('mobile-orient-label'),
+      orientationBtns: [...document.querySelectorAll('[data-orientation]')],
       viewFullBtn: document.getElementById('view-full-btn'),
       viewHalfBtn: document.getElementById('view-half-btn'),
       surfaceSelect: document.getElementById('surface-select'),
+      mobileSurfaceSelect: document.getElementById('mobile-surface-select'),
       toggleZonesBtn: document.getElementById('toggle-zones-btn'),
+      mobileZonesBtn: document.getElementById('mobile-zones-btn'),
       toggleLabelsBtn: document.getElementById('toggle-labels-btn'),
+      mobileLabelsBtn: document.getElementById('mobile-labels-btn'),
       undoBtn: document.getElementById('undo-btn'),
       redoBtn: document.getElementById('redo-btn'),
       exportPngBtn: document.getElementById('export-png-btn'),
+      mobilePngBtn: document.getElementById('mobile-png-btn'),
       exportJsonBtn: document.getElementById('export-json-btn'),
+      mobileJsonBtn: document.getElementById('mobile-json-btn'),
       importJsonBtn: document.getElementById('import-json-btn'),
+      mobileOpenBtn: document.getElementById('mobile-open-btn'),
       importJsonInput: document.getElementById('import-json-input'),
       toggleDrawerBtn: document.getElementById('toggle-drawer-btn'),
+      closeDrawerBtn: document.getElementById('close-drawer-btn'),
       toolsContainer: document.getElementById('tool-buttons-container'),
       colorsContainer: document.getElementById('color-swatches-container'),
       strokeContainer: document.getElementById('stroke-buttons-container'),
@@ -175,14 +193,42 @@ class FutsalBoardApp {
   _bindUIEvents() {
     // Título y notas
     this.els.titleInput.addEventListener('input', (e) => this.store.setTitle(e.target.value));
+    if (this.els.mobileTitleInput) {
+      this.els.mobileTitleInput.addEventListener('input', (e) => this.store.setTitle(e.target.value));
+    }
     this.els.notesInput.addEventListener('input', (e) => this.store.setNotes(e.target.value));
+
+    // Orientación de la pista (Auto / Vertical / Horizontal)
+    const setOrient = (mode) => {
+      this.store.setOrientation(mode);
+      const names = { auto: 'Orientación automática', vertical: 'Pista en vertical (20×40m)', horizontal: 'Pista en horizontal (40×20m)' };
+      this._toast(names[mode] || mode);
+    };
+    this.els.orientationBtns.forEach((btn) => {
+      btn.addEventListener('click', () => setOrient(btn.dataset.orientation));
+    });
+    if (this.els.mobileOrientBtn) {
+      this.els.mobileOrientBtn.addEventListener('click', () => {
+        const next = this.coords.isVertical ? 'horizontal' : 'vertical';
+        setOrient(next);
+      });
+    }
 
     // Vista y superficie
     this.els.viewFullBtn.addEventListener('click', () => this.store.setViewMode('full'));
     this.els.viewHalfBtn.addEventListener('click', () => this.store.setViewMode('half'));
     this.els.surfaceSelect.addEventListener('change', (e) => this.store.setSurface(e.target.value));
+    if (this.els.mobileSurfaceSelect) {
+      this.els.mobileSurfaceSelect.addEventListener('change', (e) => this.store.setSurface(e.target.value));
+    }
     this.els.toggleZonesBtn.addEventListener('click', () => this.store.toggleZones());
+    if (this.els.mobileZonesBtn) {
+      this.els.mobileZonesBtn.addEventListener('click', () => this.store.toggleZones());
+    }
     this.els.toggleLabelsBtn.addEventListener('click', () => this.store.toggleLabels());
+    if (this.els.mobileLabelsBtn) {
+      this.els.mobileLabelsBtn.addEventListener('click', () => this.store.toggleLabels());
+    }
 
     // Historial
     this.els.undoBtn.addEventListener('click', () => {
@@ -195,15 +241,20 @@ class FutsalBoardApp {
     });
 
     // Exportar / Importar
-    this.els.exportPngBtn.addEventListener('click', () => {
-      exportBoardPNG(this.store);
-      this._toast('Imagen PNG exportada en 1920×1080');
-    });
-    this.els.exportJsonBtn.addEventListener('click', () => {
+    const handleExportPng = () => {
+      exportBoardPNG(this.store, this.coords.isVertical);
+      this._toast(`Imagen PNG exportada (${this.coords.isVertical ? '1080×1920' : '1920×1080'})`);
+    };
+    const handleExportJson = () => {
       downloadPlaybookJSON(this.store);
       this._toast('Playbook JSON guardado');
-    });
+    };
+    this.els.exportPngBtn.addEventListener('click', handleExportPng);
+    if (this.els.mobilePngBtn) this.els.mobilePngBtn.addEventListener('click', handleExportPng);
+    this.els.exportJsonBtn.addEventListener('click', handleExportJson);
+    if (this.els.mobileJsonBtn) this.els.mobileJsonBtn.addEventListener('click', handleExportJson);
     this.els.importJsonBtn.addEventListener('click', () => this.els.importJsonInput.click());
+    if (this.els.mobileOpenBtn) this.els.mobileOpenBtn.addEventListener('click', () => this.els.importJsonInput.click());
     this.els.importJsonInput.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -219,11 +270,18 @@ class FutsalBoardApp {
     });
 
     // Panel lateral
-    this.els.toggleDrawerBtn.addEventListener('click', () => {
-      const collapsed = this.els.workspace.classList.toggle('drawer-collapsed');
+    const toggleDrawer = (forceCollapse) => {
+      const collapsed =
+        typeof forceCollapse === 'boolean'
+          ? this.els.workspace.classList.toggle('drawer-collapsed', forceCollapse)
+          : this.els.workspace.classList.toggle('drawer-collapsed');
       this.els.toggleDrawerBtn.classList.toggle('is-active', !collapsed);
       setTimeout(() => this.board.resize(), 40);
-    });
+    };
+    this.els.toggleDrawerBtn.addEventListener('click', () => toggleDrawer());
+    if (this.els.closeDrawerBtn) {
+      this.els.closeDrawerBtn.addEventListener('click', () => toggleDrawer(true));
+    }
 
     // Dock de herramientas
     this.els.toolsContainer.addEventListener('click', (e) => {
@@ -422,6 +480,13 @@ class FutsalBoardApp {
       }
 
       const key = e.key.toUpperCase();
+      if (key === 'R') {
+        const next = this.coords.isVertical ? 'horizontal' : 'vertical';
+        this.store.setOrientation(next);
+        this._toast(next === 'vertical' ? 'Pista en vertical (20×40m)' : 'Pista en horizontal (40×20m)');
+        return;
+      }
+
       const matched = DRAWING_TOOLS.find((t) => t.shortcut === key);
       if (matched) {
         this.store.setTool(matched.id);
@@ -433,15 +498,31 @@ class FutsalBoardApp {
     if (document.activeElement !== this.els.titleInput) {
       this.els.titleInput.value = state.title;
     }
+    if (this.els.mobileTitleInput && document.activeElement !== this.els.mobileTitleInput) {
+      this.els.mobileTitleInput.value = state.title;
+    }
     if (document.activeElement !== this.els.notesInput) {
       this.els.notesInput.value = state.notes;
+    }
+
+    this.els.orientationBtns.forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.orientation === state.orientation);
+    });
+    if (this.els.mobileOrientLabel) {
+      const effectiveVertical =
+        state.orientation === 'vertical' ||
+        (state.orientation === 'auto' && window.innerHeight > window.innerWidth);
+      this.els.mobileOrientLabel.textContent = effectiveVertical ? '↕ Vert' : '↔ Horiz';
     }
 
     this.els.viewFullBtn.classList.toggle('is-active', state.viewMode === 'full');
     this.els.viewHalfBtn.classList.toggle('is-active', state.viewMode === 'half');
     this.els.surfaceSelect.value = state.surface;
+    if (this.els.mobileSurfaceSelect) this.els.mobileSurfaceSelect.value = state.surface;
     this.els.toggleZonesBtn.classList.toggle('is-active', state.showZones);
+    if (this.els.mobileZonesBtn) this.els.mobileZonesBtn.classList.toggle('is-active', state.showZones);
     this.els.toggleLabelsBtn.classList.toggle('is-active', state.showLabels);
+    if (this.els.mobileLabelsBtn) this.els.mobileLabelsBtn.classList.toggle('is-active', state.showLabels);
 
     this.els.undoBtn.disabled = !this.store.canUndo;
     this.els.redoBtn.disabled = !this.store.canRedo;

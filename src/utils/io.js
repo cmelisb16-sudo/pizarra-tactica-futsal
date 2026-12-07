@@ -7,12 +7,12 @@ import { renderTokens } from '../canvas/tokenRenderer.js';
  * Exporta la vista actual de la pizarra en PNG de alta resolución (1920×1080)
  * incluyendo cabecera táctica con el nombre de la jugada y la fase activa.
  */
-export function exportBoardPNG(store) {
+export function exportBoardPNG(store, isVertical = false) {
   const state = store.state;
   const frame = store.currentFrame;
 
-  const width = 1920;
-  const height = 1080;
+  const width = isVertical ? 1080 : 1920;
+  const height = isVertical ? 1920 : 1080;
   const headerH = 74;
 
   const offscreen = document.createElement('canvas');
@@ -27,22 +27,22 @@ export function exportBoardPNG(store) {
   ctx.fillRect(0, headerH - 3, width, 3);
 
   ctx.fillStyle = '#F8FAFC';
-  ctx.font = '700 28px Inter, system-ui, sans-serif';
+  ctx.font = `700 ${isVertical ? 24 : 28}px Inter, system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
-  ctx.fillText(state.title || 'Pizarra Táctica Fútbol Sala 40×20m', 36, headerH / 2);
+  ctx.fillText(state.title || 'Pizarra Táctica Fútbol Sala 40×20m', 32, headerH / 2);
 
   ctx.fillStyle = '#94A3B8';
-  ctx.font = '600 18px Inter, system-ui, sans-serif';
+  ctx.font = `600 ${isVertical ? 16 : 18}px Inter, system-ui, sans-serif`;
   ctx.textAlign = 'right';
-  const metaText = `${frame.name}  ·  ${state.viewMode === 'half' ? 'Media Pista 20×20m' : 'Pista Reglamentaria 40×20m'}`;
-  ctx.fillText(metaText, width - 36, headerH / 2);
+  const metaText = `${frame.name}  ·  ${state.viewMode === 'half' ? 'Media Pista 20×20m' : '40×20m'}`;
+  ctx.fillText(metaText, width - 32, headerH / 2);
   ctx.textAlign = 'left';
 
   // Renderizado limpio del tablero debajo de la cabecera
   ctx.save();
   ctx.translate(0, headerH);
   const coords = new CoordinateSystem();
-  coords.update(width, height - headerH, 1, state.viewMode);
+  coords.update(width, height - headerH, 1, state.viewMode, isVertical ? 'vertical' : 'horizontal');
 
   renderCourt(ctx, coords, { surface: state.surface, showZones: state.showZones });
   renderDrawings(ctx, coords, frame.drawings);

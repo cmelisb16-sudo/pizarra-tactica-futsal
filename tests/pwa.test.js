@@ -11,6 +11,7 @@ test('manifest.webmanifest es válido y usa rutas relativas compatibles con GitH
 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   assert.equal(manifest.display, 'standalone');
+  assert.equal(manifest.orientation, 'any');
   assert.ok(manifest.start_url.startsWith('./'), 'start_url debe ser relativa (./) para subrutas de GitHub Pages');
   assert.ok(manifest.scope.startsWith('./'), 'scope debe ser relativo (./) para subrutas de GitHub Pages');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 3);

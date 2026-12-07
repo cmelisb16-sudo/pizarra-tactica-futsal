@@ -32,6 +32,7 @@ Toda la geometría de la pista y las posiciones de jugadores, balón y trazos t�
 | `Z` | Zona táctica | Área sombreada | Espacios libres, triángulos defensivos, zonas de presión |
 | `T` | Etiqueta táctica | Insignia | Consignas rápidas sobre la pista |
 | `E` | Borrador | Clic / arrastre | Elimina trazos individuales sin mover fichas |
+| `R` | Rotar pista | `↕ Vert` / `↔ Horiz` | Alterna entre orientación vertical (20×40m, ideal móvil) y horizontal (40×20m) |
 | `Espacio` | Reproducir / Pausar | Animación 60fps | Reproduce la secuencia multi-fase de la jugada |
 
 ## Arquitectura del Proyecto

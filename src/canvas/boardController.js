@@ -38,8 +38,8 @@ export class BoardController {
   resize() {
     const rect = this.canvas.parentElement.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    const cssW = Math.max(300, Math.floor(rect.width));
-    const cssH = Math.max(220, Math.floor(rect.height));
+    const cssW = Math.max(240, Math.floor(rect.width));
+    const cssH = Math.max(200, Math.floor(rect.height));
 
     this.canvas.width = Math.floor(cssW * dpr);
     this.canvas.height = Math.floor(cssH * dpr);
@@ -47,15 +47,21 @@ export class BoardController {
     this.canvas.style.height = `${cssH}px`;
 
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.coords.update(cssW, cssH, dpr, this.store.state.viewMode);
+    this.coords.update(cssW, cssH, dpr, this.store.state.viewMode, this.store.state.orientation);
     this.render();
   }
 
   render() {
     const state = this.store.state;
-    // Asegurar sincronía si cambió viewMode
-    if (this.coords.viewMode !== state.viewMode) {
-      this.coords.update(this.coords.cssWidth, this.coords.cssHeight, this.coords.dpr, state.viewMode);
+    // Asegurar sincronía si cambió viewMode u orientation
+    if (this.coords.viewMode !== state.viewMode || this.coords.orientationMode !== state.orientation) {
+      this.coords.update(
+        this.coords.cssWidth,
+        this.coords.cssHeight,
+        this.coords.dpr,
+        state.viewMode,
+        state.orientation
+      );
     }
 
     const frame = this.animationFrameOverride || this.store.currentFrame;
