@@ -90,7 +90,7 @@ export class TacticalStore {
       branches: [
         {
           id: uid('branch'),
-          name: 'Variante 1',
+          name: 'Fase inicial',
           frames: initialFrames,
         },
       ],
@@ -118,7 +118,7 @@ export class TacticalStore {
       return [
         {
           id: uid('branch'),
-          name: 'Variante 1',
+          name: 'Fase inicial',
           frames: deepClone(fallbackFrames),
         },
       ];
@@ -131,7 +131,7 @@ export class TacticalStore {
       this.state.branches = [
         {
           id: uid('branch'),
-          name: 'Variante 1',
+          name: 'Fase inicial',
           frames: [
             {
               id: uid('frame'),
@@ -473,12 +473,8 @@ export class TacticalStore {
 
   // --- Sistemas tácticos (Formaciones) ---
 
-  applyFormation(formationId, team = 'home') {
-    const formation = this.getSystemById(formationId);
-    if (!formation) return;
-    this.pushSnapshot();
-
-    const teamTokens = this.currentFrame.tokens.filter((t) => t.team === team);
+  _applyFormationToTokens(tokens, formation, team = 'home') {
+    const teamTokens = tokens.filter((t) => t.team === team);
     formation.positions.forEach((pos, idx) => {
       const token = teamTokens[idx];
       if (!token) return;
@@ -495,12 +491,38 @@ export class TacticalStore {
     });
 
     if (formation.ball && team === 'home') {
-      const ball = this.currentFrame.tokens.find((t) => t.team === 'ball');
+      const ball = tokens.find((t) => t.team === 'ball');
       if (ball) {
         ball.x = formation.ball.x;
         ball.y = formation.ball.y;
       }
     }
+  }
+
+  buildSystemPreviewSequence(formationId, team = 'home') {
+    const formation = this.getSystemById(formationId);
+    if (!formation) return null;
+    const baseTokens = deepClone(this.currentFrame?.tokens || createDefaultTokens());
+    this._applyFormationToTokens(baseTokens, formation, team);
+    const frame = { id: uid('frame'), name: 'Colocación base', tokens: baseTokens, drawings: [] };
+    return {
+      title: `${formation.name}${team === 'away' ? ' (Rival)' : ''}`,
+      notes: formation.tip || formation.description || '',
+      viewMode: formation.viewMode === 'half' ? 'half' : 'full',
+      surface: this.state.surface,
+      kind: 'system',
+      category: formation.category || 'attack',
+      branches: [{ id: uid('branch'), name: 'Fase inicial', frames: [frame] }],
+      frames: [frame],
+    };
+  }
+
+  applyFormation(formationId, team = 'home') {
+    const formation = this.getSystemById(formationId);
+    if (!formation) return;
+    this.pushSnapshot();
+
+    this._applyFormationToTokens(this.currentFrame.tokens, formation, team);
 
     if (formation.viewMode && team === 'home') {
       this.state.viewMode = formation.viewMode;
@@ -670,7 +692,7 @@ export class TacticalStore {
     this.state.branches = [
       {
         id: uid('branch'),
-        name: 'Variante 1',
+        name: 'Fase inicial',
         frames: initialFrames,
       },
     ];
@@ -692,11 +714,15 @@ export class TacticalStore {
     this.notify();
   }
 
-  addBranch({ name, source = 'start' } = {}) {
+  addBranch({ name, source = 'initialEnd' } = {}) {
     this.pushSnapshot();
-    const rootFrame = this.state.branches[0]?.frames[0] || this.currentFrame;
-    const baseFrame = source === 'current' ? this.currentFrame : rootFrame;
-    const nextNum = this.state.branches.length + 1;
+    const initBranch = this.state.branches[0];
+    const rootFrame = initBranch?.frames[0] || this.currentFrame;
+    const initialEndFrame = initBranch?.frames[initBranch.frames.length - 1] || this.currentFrame;
+    const baseFrame =
+      source === 'current' ? this.currentFrame : source === 'initialEnd' ? initialEndFrame : rootFrame;
+    const hasInitialBase = initBranch?.name === 'Fase inicial';
+    const nextNum = hasInitialBase ? this.state.branches.length : this.state.branches.length + 1;
     const branchName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 36) : `Variante ${nextNum}`;
     const newBranch = {
       id: uid('branch'),
@@ -783,6 +809,9 @@ export class TacticalStore {
     this.state.title = seq.title || this.state.title;
     this.state.notes = seq.notes || '';
     this.state.viewMode = seq.viewMode === 'half' ? 'half' : 'full';
+    if (seq.surface === 'blue' || seq.surface === 'parquet' || seq.surface === 'green') {
+      this.state.surface = seq.surface;
+    }
     this.state.branches = branches;
     this.state.currentBranchIndex = 0;
     this.state.currentFrameIndex = 0;

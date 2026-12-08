@@ -100,6 +100,17 @@
 
         <div class="divider-v hide-sm" aria-hidden="true"></div>
 
+        <button id="share-link-btn" class="icon-btn btn-share hide-sm" type="button" title="Compartir enlace (WhatsApp / móvil) o vídeo directo" aria-label="Compartir jugada por enlace o vídeo">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+            <circle cx="18" cy="5" r="3" />
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="19" r="3" />
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </svg>
+          <span class="hide-md">Compartir</span>
+        </button>
+
         <button id="export-png-btn" class="icon-btn hide-sm" type="button" title="Exportar imagen PNG en alta resolución" aria-label="Exportar imagen PNG">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -195,6 +206,19 @@
           </button>
         </div>
 
+        <div id="shared-banner" class="shared-banner hidden" role="region" aria-label="Contenido compartido recibido">
+          <div class="shared-banner-info">
+            <span id="shared-banner-title" class="shared-banner-title">Jugada recibida</span>
+            <span id="shared-banner-meta" class="shared-banner-meta">Listo para ver o guardar</span>
+          </div>
+          <div class="shared-banner-actions">
+            <button id="shared-banner-play-btn" class="icon-btn btn-primary" type="button">▶ Ver</button>
+            <button id="shared-banner-save-play-btn" class="icon-btn btn-share" type="button">★ A Jugadas</button>
+            <button id="shared-banner-save-system-btn" class="icon-btn" type="button">★ A Sistemas</button>
+            <button id="shared-banner-close-btn" class="icon-btn" type="button" aria-label="Cerrar aviso">✕</button>
+          </div>
+        </div>
+
         <div class="canvas-hud">
           <div class="hud-pill">
             <span class="hud-badge-dot"></span>
@@ -249,6 +273,9 @@
             </div>
 
             <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+              <button id="mobile-share-btn" class="quick-btn is-share" type="button" style="grid-column: span 2;">
+                🔗 Compartir enlace / vídeo
+              </button>
               <button id="mobile-video-btn" class="quick-btn is-video" type="button">🎬 Vídeo</button>
               <button id="mobile-png-btn" class="quick-btn" type="button">PNG</button>
               <button id="mobile-json-btn" class="quick-btn" type="button">Guardar</button>
@@ -362,6 +389,16 @@
             <span id="record-video-label" class="hide-sm">Vídeo</span>
           </button>
 
+          <button id="timeline-share-btn" class="icon-btn btn-share show-sm" type="button" title="Compartir enlace (WhatsApp) o vídeo directo" aria-label="Compartir enlace o vídeo">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+          </button>
+
           <select id="speed-select" class="surface-select hide-sm" style="height:30px;" aria-label="Velocidad de animación">
             <option value="0.6">0.6×</option>
             <option value="1" selected>1.0×</option>
@@ -445,13 +482,14 @@
       <form id="branch-form">
         <div class="form-field">
           <label for="branch-name-input">Nombre de la variante</label>
-          <input id="branch-name-input" class="form-input" type="text" maxlength="36" placeholder="Ej. Variante 2 · Paralela" required />
+          <input id="branch-name-input" class="form-input" type="text" maxlength="36" placeholder="Ej. Variante 1 · Paralela" required />
         </div>
         <div class="form-field">
           <label>Punto de partida (colocación de fichas limpia)</label>
           <div class="segmented" style="width:100%;" role="group" aria-label="Punto de partida de la variante">
-            <button type="button" class="segmented-btn is-active" style="flex:1;" data-branch-source="start">Desde el inicio (Fase 1)</button>
-            <button type="button" class="segmented-btn" style="flex:1;" data-branch-source="current">Desde la fase actual</button>
+            <button type="button" class="segmented-btn is-active" style="flex:1;" data-branch-source="initialEnd">Final de Fase inicial</button>
+            <button type="button" class="segmented-btn" style="flex:1;" data-branch-source="current">Fase actual</button>
+            <button type="button" class="segmented-btn" style="flex:1;" data-branch-source="start">Inicio (Fase 1)</button>
           </div>
         </div>
         <div class="modal-actions">
@@ -501,10 +539,48 @@
         <button type="button" id="video-save-play-btn" class="quick-btn is-save-custom">+ A Jugadas Maestras</button>
         <button type="button" id="video-save-system-btn" class="quick-btn is-save-custom">+ A Sistemas de Juego</button>
       </div>
+      <div class="modal-actions modal-actions-split">
+        <button type="button" id="video-share-link-btn" class="icon-btn btn-share" title="Copiar o enviar por WhatsApp el enlace interactivo">🔗 Enlace</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+          <button type="button" id="video-close-btn" class="icon-btn">Cerrar</button>
+          <button type="button" id="video-download-btn" class="icon-btn">Descargar</button>
+          <button type="button" id="video-share-btn" class="icon-btn btn-primary">Compartir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal unificado para compartir enlace (WhatsApp) o vídeo directo -->
+  <div id="share-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <div class="modal-card modal-card-share">
+      <h3 id="share-modal-title" class="modal-title">Compartir jugada</h3>
+      <p id="share-modal-meta" class="share-hint" style="margin-top:0;"></p>
+
+      <div class="form-field">
+        <label for="share-url-input">Enlace interactivo (se abre con todas las variantes y fases)</label>
+        <div class="share-url-row">
+          <input id="share-url-input" class="form-input share-url-input" type="text" readonly />
+          <button type="button" id="share-copy-btn" class="icon-btn btn-primary">Copiar enlace</button>
+        </div>
+        <p id="share-length-note" class="share-hint hidden">
+          Enlace extenso: si WhatsApp lo recorta en algún móvil, usa «Compartir vídeo» o el botón «JSON».
+        </p>
+      </div>
+
+      <div class="share-actions-grid">
+        <button type="button" id="share-whatsapp-btn" class="icon-btn btn-whatsapp">Enviar por WhatsApp</button>
+        <button type="button" id="share-native-btn" class="icon-btn btn-share hidden">Compartir en el móvil...</button>
+      </div>
+
+      <div class="share-video-box">
+        <button type="button" id="share-record-video-btn" class="quick-btn is-video" style="width:100%;">
+          🎬 Grabar y compartir vídeo HD
+        </button>
+        <p id="share-video-hint" class="share-hint" style="margin-bottom:0;"></p>
+      </div>
+
       <div class="modal-actions">
-        <button type="button" id="video-close-btn" class="icon-btn">Cerrar</button>
-        <button type="button" id="video-download-btn" class="icon-btn">Descargar</button>
-        <button type="button" id="video-share-btn" class="icon-btn btn-primary">Compartir</button>
+        <button type="button" id="share-close-btn" class="icon-btn">Cerrar</button>
       </div>
     </div>
   </div>

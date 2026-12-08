@@ -8,6 +8,13 @@ import { CoordinateSystem } from '../src/core/coordinateSystem.js';
 import { TacticalStore } from '../src/core/store.js';
 import { interpolateTokens } from '../src/core/animator.js';
 import { slugifyTitle } from '../src/utils/io.js';
+import {
+  encodePlayToShareToken,
+  decodePlayFromShareToken,
+  extractShareTokenFromHash,
+  buildShareUrl,
+  buildWhatsAppShareUrl,
+} from '../src/utils/shareLink.js';
 import { hitTestToken } from '../src/canvas/tokenRenderer.js';
 import { hitTestDrawing } from '../src/canvas/drawingRenderer.js';
 
@@ -127,39 +134,50 @@ test('TacticalStore gestiona Undo/Redo, sistemas reflejados para el rival y fase
   store2.importPlaybookJSON(exported);
   assert.equal(store2.state.frames.length, 2);
 
-  // Variantes: crear variante desde inicio (Fase 1 limpia) y desde fase actual, cambiar, deshacer/rehacer y borrar
+  // Variantes desde Fase inicial: añadir Fase 2 en Fase inicial y crear Variante 1 desde el final de Fase inicial
+  assert.equal(store.state.branches[0].name, 'Fase inicial');
+  store.setBranchIndex(0);
+  store.moveToken('h2', 14.5, 9.0, true);
+  store.addFrame(false);
   store.moveToken('h2', 22.5, 4.5, true);
   store.addDrawing({ type: 'run', color: '#38BDF8', width: 3, x1: 12, y1: 10, x2: 20, y2: 5 });
-  const branch2 = store.addBranch({ name: 'Variante 2 · Paralela', source: 'start' });
+  const branch2 = store.addBranch({ source: 'initialEnd' });
   assert.equal(store.state.branches.length, 2);
   assert.equal(store.state.currentBranchIndex, 1);
-  assert.equal(branch2.name, 'Variante 2 · Paralela');
+  assert.equal(branch2.name, 'Variante 1', 'Tras Fase inicial, la primera variante se numera como Variante 1');
   assert.equal(store.currentFrame.drawings.length, 0, 'La nueva variante empieza limpia sin flechas previas');
   assert.equal(store.state.frames.length, 1);
-  const rootH2 = store.state.branches[0].frames[0].tokens.find((t) => t.id === 'h2');
+  const initialEndH2 = store.state.branches[0].frames[store.state.branches[0].frames.length - 1].tokens.find((t) => t.id === 'h2');
   const b2H2 = store.currentFrame.tokens.find((t) => t.id === 'h2');
-  assert.equal(b2H2.x, rootH2.x, 'Variante desde inicio conserva colocación de Fase 1');
+  assert.equal(b2H2.x, initialEndH2.x, 'Variante desde final de Fase inicial conserva última colocación');
   store.addFrame(false);
   assert.equal(store.state.frames.length, 2);
 
-  // Variante 3 desde fase actual de Variante 2
+  // Variante 2 desde fase actual
   store.moveToken('h3', 31.0, 15.0, true);
-  store.addBranch({ name: 'Variante 3 · Actual', source: 'current' });
+  const branch3 = store.addBranch({ name: 'Variante 2 · Actual', source: 'current' });
+  assert.equal(branch3.name, 'Variante 2 · Actual');
   assert.equal(store.state.branches.length, 3);
   assert.equal(store.currentFrame.tokens.find((t) => t.id === 'h3').x, 31.0);
 
-  // Exportar/importar JSON con 3 variantes
+  // Exportar/importar JSON con 3 secuencias (Fase inicial + 2 variantes)
   const multiJson = store.exportPlaybookJSON();
   const storeMulti = new TacticalStore();
   storeMulti.importPlaybookJSON(multiJson);
   assert.equal(storeMulti.state.branches.length, 3);
-  assert.equal(storeMulti.state.branches[1].name, 'Variante 2 · Paralela');
+  assert.equal(storeMulti.state.branches[1].name, 'Variante 1');
+  assert.equal(storeMulti.state.branches[2].name, 'Variante 2 · Actual');
 
   // Importar JSON legado (solo frames sin branches)
   const legacyJson = JSON.stringify({ title: 'Legada', frames: store.state.branches[0].frames });
   storeMulti.importPlaybookJSON(legacyJson);
   assert.equal(storeMulti.state.branches.length, 1);
-  assert.equal(storeMulti.state.branches[0].name, 'Variante 1');
+  assert.equal(storeMulti.state.branches[0].name, 'Fase inicial');
+
+  // Secuencia de previsualización para sistema estático
+  const sysSeq = store.buildSystemPreviewSequence('3-1', 'away');
+  assert.equal(sysSeq?.kind, 'system');
+  assert.equal(sysSeq?.branches[0]?.frames?.length, 1);
 
   // Cambiar, eliminar rama y comprobar Undo/Redo
   assert.equal(store.deleteCurrentBranch(), true);
@@ -254,5 +272,112 @@ test('FORMATIONS, getFormationDemo y SAMPLE_PLAYS contienen catálogo amplio y c
     const demoAway = getFormationDemo(f.id, 'away');
     assert.ok(demoAway && demoAway.frames.length === demoHome.frames.length, `Demo espejada válida (Rival) para ${f.id}`);
   }
-  assert.ok(SAMPLE_PLAYS.length >= 10, 'Debe incluir al menos 10 jugadas maestras');
+  assert.ok(SAMPLE_PLAYS.length >= 11, 'Debe incluir al menos 11 jugadas maestras incluyendo Variantes Corte de Ala');
+  assert.equal(SAMPLE_PLAYS[0].id, 'play-variantes-corte-ala-usuario');
+  assert.equal(SAMPLE_PLAYS[0].branches.length, 4);
+  assert.equal(SAMPLE_PLAYS[0].branches[0].name, 'Fase inicial');
+});
+
+test('shareLink codifica y decodifica jugadas multi-variante con compresión URL-safe', async () => {
+  const play = {
+    kind: 'system',
+    category: 'special',
+    title: 'Variantes corte de ala · Pívot y Cañón ñ',
+    notes: 'Salimos con portero -> cierre -> V1 pared, V2 paralela, V3 pívot.',
+    viewMode: 'full',
+    surface: 'parquet',
+    branches: [
+      {
+        name: 'Fase inicial',
+        frames: [
+          {
+            name: 'Fase 1',
+            tokens: [
+              { id: 'h1', team: 'home', number: '1', role: 'PJ', isGK: false, isFlyingGK: true, x: 18.234, y: 10.111, facing: 0.42 },
+              { id: 'cone1', team: 'cone', number: '', role: 'CONO', x: 24.5, y: 8.2 },
+              { id: 'ball', team: 'ball', number: '', role: 'BALÓN', x: 19.0, y: 10.0 },
+            ],
+            drawings: [
+              { type: 'run', color: '#38BDF8', width: 3, x1: 18.2, y1: 10.1, x2: 26.4, y2: 3.5 },
+              { type: 'pass', color: '#FACC15', width: 3, x1: 19.0, y1: 10.0, x2: 28.1, y2: 16.2 },
+              { type: 'dribble', color: '#FB923C', width: 4, x1: 15.0, y1: 4.0, x2: 22.0, y2: 5.0 },
+              { type: 'shot', color: '#FB7185', width: 5, x1: 31.0, y1: 12.0, x2: 39.8, y2: 10.2 },
+              { type: 'screen', color: '#4ADE80', width: 3, x1: 27.0, y1: 9.0, x2: 28.0, y2: 12.0 },
+              { type: 'zone', color: '#38BDF8', width: 2, x1: 25.0, y1: 13.0, x2: 33.0, y2: 18.0 },
+              { type: 'freehand', color: '#F8FAFC', width: 3, points: [{ x: 12, y: 5 }, { x: 12.05, y: 5.05 }, { x: 18, y: 9 }, { x: 25, y: 4 }] },
+              { type: 'text', color: '#123456', width: 3, x1: 20.0, y1: 2.0, text: 'PARALELA 2º PALO' },
+            ],
+          },
+        ],
+      },
+      {
+        name: 'Variante 1 · Pared',
+        frames: [
+          {
+            name: 'Fase 1',
+            tokens: [
+              { id: 'h1', team: 'home', number: '1', role: 'PJ', isGK: false, isFlyingGK: true, x: 25.1, y: 4.2, facing: 1.57 },
+              { id: 'ball', team: 'ball', number: '', role: 'BALÓN', x: 26.0, y: 4.4 },
+            ],
+            drawings: [],
+          },
+        ],
+      },
+      {
+        name: 'Variante 2 · Paralela',
+        frames: [
+          {
+            name: 'Fase 1',
+            tokens: [
+              { id: 'h1', team: 'home', number: '1', role: 'PJ', isGK: false, isFlyingGK: true, x: 29.3, y: 15.8 },
+              { id: 'ball', team: 'ball', number: '', role: 'BALÓN', x: 30.0, y: 15.6 },
+            ],
+            drawings: [],
+          },
+        ],
+      },
+    ],
+  };
+
+  const token = await encodePlayToShareToken(play);
+  assert.match(token, /^z1\.[A-Za-z0-9_-]+$/);
+  assert.ok(token.length < 1500, `Token debe ser compacto (${token.length} chars)`);
+
+  const decoded = await decodePlayFromShareToken(token);
+  assert.ok(decoded);
+  assert.equal(decoded.kind, 'system');
+  assert.equal(decoded.category, 'special');
+  assert.equal(decoded.surface, 'parquet');
+  assert.equal(decoded.title, play.title);
+  assert.equal(decoded.notes, play.notes);
+  assert.equal(decoded.branches.length, 3);
+  assert.equal(decoded.branches[0].name, 'Fase inicial');
+  assert.equal(decoded.branches[1].name, 'Variante 1 · Pared');
+  assert.equal(decoded.branches[0].frames[0].drawings.length, 8);
+  assert.equal(decoded.branches[0].frames[0].tokens[0].isFlyingGK, true);
+  assert.ok(Math.abs(decoded.branches[0].frames[0].tokens[0].x - 18.23) < 0.02);
+  assert.equal(decoded.branches[0].frames[0].drawings[7].color, '#123456');
+  assert.equal(decoded.branches[0].frames[0].drawings[7].text, 'PARALELA 2º PALO');
+
+  // Respaldo j1 sin compresión
+  const plainToken = await encodePlayToShareToken(play, { useCompression: false });
+  assert.match(plainToken, /^j1\.[A-Za-z0-9_-]+$/);
+  const decodedPlain = await decodePlayFromShareToken(plainToken);
+  assert.equal(decodedPlain?.branches.length, 3);
+
+  // URL, hash y enlace WhatsApp
+  const built = await buildShareUrl(play, 'https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/#old');
+  assert.ok(built.url.startsWith('https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/#jugada='));
+  const hashPart = `#${built.url.split('#')[1]}`;
+  assert.equal(extractShareTokenFromHash(hashPart), built.token);
+
+  const waUrl = buildWhatsAppShareUrl({ title: play.title, url: built.url, branchCount: 3, kind: 'system' });
+  assert.ok(waUrl.startsWith('https://wa.me/?text='));
+  assert.ok(waUrl.includes('sistema%20de%20juego'));
+
+  // Entradas inválidas o corruptas devuelven null sin lanzar excepción
+  assert.equal(await decodePlayFromShareToken(''), null);
+  assert.equal(await decodePlayFromShareToken('z1.!!!invalid!!!'), null);
+  assert.equal(await decodePlayFromShareToken('xx.abc'), null);
+  assert.equal(extractShareTokenFromHash('#otra=123'), null);
 });

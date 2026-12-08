@@ -6,7 +6,24 @@ import { TacticalStore } from './core/store.js';
 import { PlayAnimator } from './core/animator.js';
 import { BoardController } from './canvas/boardController.js';
 import { exportBoardPNG, downloadPlaybookJSON, recordPlayVideo, triggerDownload, slugifyTitle } from './utils/io.js';
+import {
+  buildShareUrl,
+  buildWhatsAppShareUrl,
+  decodePlayFromShareToken,
+  extractShareTokenFromHash,
+} from './utils/shareLink.js';
 import { initPWA } from './pwa/registerSW.js';
+
+function escapeHTML(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const SHARE_ICON_SVG = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`;
 
 const TOOL_ICONS = {
   select: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3l14 9-6.5 1.5L9 20 5 3z"/></svg>`,
@@ -30,8 +47,11 @@ class FutsalBoardApp {
     this.activeFormationId = null;
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
-    this.pendingBranchSource = 'start';
+    this.pendingBranchSource = 'initialEnd';
     this.pendingSystemCategory = 'attack';
+    this.pendingSharePayload = null;
+    this.activeShareInfo = null;
+    this.sharedPlayCategory = 'attack';
     this.toastTimer = null;
     this.isRecordingVideo = false;
     this.lastRecordedVideo = null;
@@ -67,7 +87,9 @@ class FutsalBoardApp {
 
     this._syncUI(this.store.state);
     this.board.resize();
+    this._loadSharedPlayFromHash();
     window.addEventListener('resize', () => this._syncUI(this.store.state));
+    window.addEventListener('hashchange', () => this._loadSharedPlayFromHash());
 
     initPWA({
       installBtn: document.getElementById('install-pwa-btn'),
@@ -97,11 +119,21 @@ class FutsalBoardApp {
       exportPngBtn: document.getElementById('export-png-btn'),
       mobilePngBtn: document.getElementById('mobile-png-btn'),
       mobileVideoBtn: document.getElementById('mobile-video-btn'),
+      shareLinkBtn: document.getElementById('share-link-btn'),
+      mobileShareBtn: document.getElementById('mobile-share-btn'),
+      timelineShareBtn: document.getElementById('timeline-share-btn'),
       exportJsonBtn: document.getElementById('export-json-btn'),
       mobileJsonBtn: document.getElementById('mobile-json-btn'),
       importJsonBtn: document.getElementById('import-json-btn'),
       mobileOpenBtn: document.getElementById('mobile-open-btn'),
       importJsonInput: document.getElementById('import-json-input'),
+      sharedBanner: document.getElementById('shared-banner'),
+      sharedBannerTitle: document.getElementById('shared-banner-title'),
+      sharedBannerMeta: document.getElementById('shared-banner-meta'),
+      sharedBannerPlayBtn: document.getElementById('shared-banner-play-btn'),
+      sharedBannerSavePlayBtn: document.getElementById('shared-banner-save-play-btn'),
+      sharedBannerSaveSystemBtn: document.getElementById('shared-banner-save-system-btn'),
+      sharedBannerCloseBtn: document.getElementById('shared-banner-close-btn'),
       toggleDrawerBtn: document.getElementById('toggle-drawer-btn'),
       closeDrawerBtn: document.getElementById('close-drawer-btn'),
       drawerBackdrop: document.getElementById('drawer-backdrop'),
@@ -174,6 +206,18 @@ class FutsalBoardApp {
       videoCloseBtn: document.getElementById('video-close-btn'),
       videoDownloadBtn: document.getElementById('video-download-btn'),
       videoShareBtn: document.getElementById('video-share-btn'),
+      videoShareLinkBtn: document.getElementById('video-share-link-btn'),
+      shareModal: document.getElementById('share-modal'),
+      shareModalTitle: document.getElementById('share-modal-title'),
+      shareModalMeta: document.getElementById('share-modal-meta'),
+      shareUrlInput: document.getElementById('share-url-input'),
+      shareCopyBtn: document.getElementById('share-copy-btn'),
+      shareLengthNote: document.getElementById('share-length-note'),
+      shareWhatsappBtn: document.getElementById('share-whatsapp-btn'),
+      shareNativeBtn: document.getElementById('share-native-btn'),
+      shareRecordVideoBtn: document.getElementById('share-record-video-btn'),
+      shareVideoHint: document.getElementById('share-video-hint'),
+      shareCloseBtn: document.getElementById('share-close-btn'),
       toast: document.getElementById('toast'),
     };
   }
@@ -219,24 +263,35 @@ class FutsalBoardApp {
     this.els.playbookContainer.innerHTML = allPlays
       .map((p) => {
         const branchesCount = Array.isArray(p.branches) ? p.branches.length : 1;
-        const framesCount = Array.isArray(p.frames) ? p.frames.length : p.branches?.[0]?.frames?.length || 1;
-        const variantPart = branchesCount > 1 ? `${branchesCount} var. · ` : '';
+        const hasInitialBase = p.branches?.[0]?.name === 'Fase inicial';
+        const variantNum = hasInitialBase && branchesCount > 1 ? branchesCount - 1 : branchesCount;
+        const framesCount = Array.isArray(p.branches)
+          ? p.branches.reduce((acc, b) => acc + (Array.isArray(b.frames) ? b.frames.length : 0), 0)
+          : Array.isArray(p.frames)
+            ? p.frames.length
+            : 1;
+        const variantPart =
+          branchesCount > 1 ? `${variantNum} var.${hasInitialBase ? ' (+ inicio)' : ''} · ` : '';
         const viewPart = p.viewMode === 'half' ? 'Media pista' : '40×20m';
-        const customAttr = p.isCustom ? `data-custom-play="${p.id}"` : `data-play="${p.id}"`;
+        const safeId = escapeHTML(p.id);
+        const safeTitle = escapeHTML(p.title);
+        const customAttr = p.isCustom ? `data-custom-play="${safeId}"` : `data-play="${safeId}"`;
+        const shareBtn = `<button class="play-card-share" data-share-play-id="${safeId}" data-share-is-custom="${p.isCustom ? '1' : '0'}" type="button" title="Compartir enlace (WhatsApp) o vídeo" aria-label="Compartir ${safeTitle}">${SHARE_ICON_SVG}</button>`;
         const delBtn = p.isCustom
-          ? `<button class="play-card-del" data-delete-play="${p.id}" type="button" title="Eliminar jugada guardada" aria-label="Eliminar ${p.title}">✕</button>`
+          ? `<button class="play-card-del" data-delete-play="${safeId}" type="button" title="Eliminar jugada guardada" aria-label="Eliminar ${safeTitle}">✕</button>`
           : '';
         return `
       <div class="play-row ${p.isCustom ? 'is-custom' : ''}">
         <button class="play-card" ${customAttr} type="button">
           <span>
-            <span class="play-card-title">${p.isCustom ? '★ ' : ''}${p.title}</span>
+            <span class="play-card-title">${p.isCustom ? '★ ' : ''}${safeTitle}</span>
             <span class="play-card-meta">${variantPart}${framesCount} fases · ${viewPart}</span>
           </span>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <polygon points="6 4 20 12 6 20 6 4" />
           </svg>
         </button>
+        ${shareBtn}
         ${delBtn}
       </div>
     `;
@@ -253,14 +308,17 @@ class FutsalBoardApp {
     });
     this.els.formationsContainer.innerHTML = list
       .map((f) => {
+        const safeId = escapeHTML(f.id);
+        const safeName = escapeHTML(f.name);
+        const safeDesc = escapeHTML(f.description);
         const hasDemo = Boolean(f.demo || !f.isCustom);
         const demoBtn = hasDemo
           ? `<button
           class="formation-demo-btn"
-          data-formation-demo="${f.id}"
+          data-formation-demo="${safeId}"
           type="button"
-          title="Ver cómo se mueven atacantes y defensores en ${f.name}"
-          aria-label="Reproducir movimiento de ${f.name}"
+          title="Ver cómo se mueven atacantes y defensores en ${safeName}"
+          aria-label="Reproducir movimiento de ${safeName}"
         >
           <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <polygon points="6 4 20 12 6 20 6 4" />
@@ -268,18 +326,18 @@ class FutsalBoardApp {
         </button>`
           : '';
         const delBtn = f.isCustom
-          ? `<button class="custom-del-btn" data-delete-system="${f.id}" type="button" title="Eliminar sistema guardado" aria-label="Eliminar ${f.name}">✕</button>`
+          ? `<button class="custom-del-btn" data-delete-system="${safeId}" type="button" title="Eliminar sistema guardado" aria-label="Eliminar ${safeName}">✕</button>`
           : '';
         return `
-      <div class="formation-card ${this.activeFormationId === f.id ? 'is-active' : ''}" data-category="${f.category || 'attack'}">
+      <div class="formation-card ${this.activeFormationId === f.id ? 'is-active' : ''}" data-category="${escapeHTML(f.category || 'attack')}">
         <button
           class="formation-btn"
-          data-formation="${f.id}"
+          data-formation="${safeId}"
           type="button"
-          title="Colocar ${f.name} — ${f.description}"
+          title="Colocar ${safeName} — ${safeDesc}"
         >
-          <span class="formation-name">${f.isCustom ? '★ ' : ''}${f.name}</span>
-          <span class="formation-sub">${f.description}</span>
+          <span class="formation-name">${f.isCustom ? '★ ' : ''}${safeName}</span>
+          <span class="formation-sub">${safeDesc}</span>
         </button>
         ${demoBtn}
         ${delBtn}
@@ -308,16 +366,24 @@ class FutsalBoardApp {
 
   _showFormationTip(formation) {
     if (!this.els.formationTip || !formation) return;
+    const safeId = escapeHTML(formation.id);
     const hasDemo = Boolean(formation.demo || !formation.isCustom);
     const demoAction = hasDemo
-      ? `<button type="button" class="icon-btn btn-primary formation-tip-action" data-formation-demo="${formation.id}">
+      ? `<button type="button" class="icon-btn btn-primary formation-tip-action" data-formation-demo="${safeId}">
         ▶ Ver cómo se mueve (animación)
       </button>`
       : '';
+    const shareAction = `<button type="button" class="icon-btn btn-share formation-tip-share" data-share-system="${safeId}" title="Compartir enlace (WhatsApp) o vídeo de este sistema">
+      ${SHARE_ICON_SVG}
+      <span>Compartir</span>
+    </button>`;
     this.els.formationTip.innerHTML = `
-      <strong>${formation.name}</strong>
-      <span>${formation.tip || formation.description}</span>
-      ${demoAction}
+      <strong>${escapeHTML(formation.name)}</strong>
+      <span>${escapeHTML(formation.tip || formation.description)}</span>
+      <div class="formation-tip-actions">
+        ${demoAction}
+        ${shareAction}
+      </div>
     `;
     this.els.formationTip.classList.remove('hidden');
   }
@@ -372,7 +438,18 @@ class FutsalBoardApp {
       if (this.store.redo()) this._toast('Acción rehecha');
     });
 
-    // Exportar / Importar
+    // Exportar / Importar / Compartir
+    const handleOpenBoardShare = () => {
+      this.animator.stop();
+      if (window.innerWidth <= 1024 && !this.els.workspace.classList.contains('drawer-collapsed')) {
+        this._toggleDrawer(true);
+      }
+      this._openShareModal(this._buildSharePayloadFromCurrentBoard());
+    };
+    if (this.els.shareLinkBtn) this.els.shareLinkBtn.addEventListener('click', handleOpenBoardShare);
+    if (this.els.mobileShareBtn) this.els.mobileShareBtn.addEventListener('click', handleOpenBoardShare);
+    if (this.els.timelineShareBtn) this.els.timelineShareBtn.addEventListener('click', handleOpenBoardShare);
+
     const handleExportPng = () => {
       exportBoardPNG(this.store, this.coords.isVertical);
       this._toast(`Imagen PNG exportada (${this.coords.isVertical ? '1080×1920' : '1920×1080'})`);
@@ -500,6 +577,13 @@ class FutsalBoardApp {
 
     if (this.els.formationTip) {
       this.els.formationTip.addEventListener('click', (e) => {
+        const shareSysBtn = e.target.closest('[data-share-system]');
+        if (shareSysBtn) {
+          this.animator.stop();
+          const payload = this._buildSharePayloadForSystem(shareSysBtn.dataset.shareSystem);
+          if (payload) this._openShareModal(payload);
+          return;
+        }
         const demoBtn = e.target.closest('[data-formation-demo]');
         if (demoBtn) this._playFormationDemo(demoBtn.dataset.formationDemo);
       });
@@ -589,6 +673,16 @@ class FutsalBoardApp {
 
     // Jugadas maestras (guardadas + precargadas)
     this.els.playbookContainer.addEventListener('click', (e) => {
+      const sharePlayBtn = e.target.closest('[data-share-play-id]');
+      if (sharePlayBtn) {
+        this.animator.stop();
+        const payload = this._buildSharePayloadForPlay(
+          sharePlayBtn.dataset.sharePlayId,
+          sharePlayBtn.dataset.shareIsCustom === '1'
+        );
+        if (payload) this._openShareModal(payload);
+        return;
+      }
       const delPlayBtn = e.target.closest('[data-delete-play]');
       if (delPlayBtn) {
         if (this.store.deleteCustomPlay(delPlayBtn.dataset.deletePlay)) {
@@ -752,7 +846,8 @@ class FutsalBoardApp {
     if (this.els.branchSourceBtns) {
       this.els.branchSourceBtns.forEach((btn) => {
         btn.addEventListener('click', () => {
-          this.pendingBranchSource = btn.dataset.branchSource === 'current' ? 'current' : 'start';
+          const val = btn.dataset.branchSource;
+          this.pendingBranchSource = val === 'current' || val === 'start' ? val : 'initialEnd';
           this.els.branchSourceBtns.forEach((b) => {
             b.classList.toggle('is-active', b.dataset.branchSource === this.pendingBranchSource);
           });
@@ -764,7 +859,12 @@ class FutsalBoardApp {
         e.preventDefault();
         const name = this.els.branchNameInput?.value.trim() || '';
         const branch = this.store.addBranch({ name, source: this.pendingBranchSource });
-        const fromLabel = this.pendingBranchSource === 'current' ? 'la fase actual' : 'el inicio (Fase 1)';
+        const fromLabel =
+          this.pendingBranchSource === 'current'
+            ? 'la fase actual'
+            : this.pendingBranchSource === 'initialEnd'
+              ? 'el final de la Fase inicial'
+              : 'el inicio (Fase 1)';
         this._closeModals();
         this._toast(`${branch.name} creada desde ${fromLabel}: mueve fichas y añade fases`);
       });
@@ -844,6 +944,15 @@ class FutsalBoardApp {
         this._toast(`Vídeo descargado: ${resolved.filename}`);
       });
     }
+    if (this.els.videoShareLinkBtn) {
+      this.els.videoShareLinkBtn.addEventListener('click', () => {
+        const customName = this.els.videoNameInput?.value.trim() || this.store.state.title;
+        this._closeVideoModal();
+        const payload = this._buildSharePayloadFromCurrentBoard();
+        if (customName) payload.title = customName;
+        this._openShareModal(payload);
+      });
+    }
     if (this.els.videoShareBtn) {
       this.els.videoShareBtn.addEventListener('click', async () => {
         const resolved = this._getResolvedVideoExport();
@@ -868,6 +977,99 @@ class FutsalBoardApp {
         // Fallback seguro si el navegador no soporta compartir archivos directamente
         triggerDownload(resolved.url, resolved.filename);
         this._toast(`Vídeo descargado (${resolved.filename}): ya puedes enviarlo por WhatsApp`);
+      });
+    }
+
+    // Modal de compartir (enlace interactivo / WhatsApp / vídeo directo)
+    if (this.els.shareCloseBtn) {
+      this.els.shareCloseBtn.addEventListener('click', () => this._closeModals());
+    }
+    if (this.els.shareModal) {
+      this.els.shareModal.addEventListener('click', (e) => {
+        if (e.target === this.els.shareModal) this._closeModals();
+      });
+    }
+    if (this.els.shareCopyBtn) {
+      this.els.shareCopyBtn.addEventListener('click', () => this._copyShareUrl());
+    }
+    if (this.els.shareWhatsappBtn) {
+      this.els.shareWhatsappBtn.addEventListener('click', () => {
+        if (!this.activeShareInfo?.url || !this.pendingSharePayload) return;
+        const p = this.pendingSharePayload;
+        const branchCount = p.branches?.length || 1;
+        const frameCount = p.branches?.reduce((acc, b) => acc + (b.frames?.length || 0), 0) || 1;
+        const waUrl = buildWhatsAppShareUrl({
+          title: p.title,
+          url: this.activeShareInfo.url,
+          branchCount,
+          frameCount,
+          kind: p.kind,
+        });
+        window.open(waUrl, '_blank', 'noopener');
+      });
+    }
+    if (this.els.shareNativeBtn) {
+      this.els.shareNativeBtn.addEventListener('click', async () => {
+        if (!this.activeShareInfo?.url || !this.pendingSharePayload || typeof navigator.share !== 'function') return;
+        try {
+          await navigator.share({
+            title: this.pendingSharePayload.title || 'Pizarra Futsal 40×20m',
+            text: `Te comparto "${this.pendingSharePayload.title || 'esta jugada'}" en Pizarra Futsal 40×20m:`,
+            url: this.activeShareInfo.url,
+          });
+          this._toast('Enlace compartido');
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            this._copyShareUrl();
+          }
+        }
+      });
+    }
+    if (this.els.shareRecordVideoBtn) {
+      this.els.shareRecordVideoBtn.addEventListener('click', () => {
+        const payload = this.pendingSharePayload;
+        this._closeModals();
+        if (!payload) return;
+        if (!payload.isFromBoard) {
+          this.animator.stop();
+          this.store.loadSequence(payload);
+        }
+        if (window.innerWidth <= 1024 && !this.els.workspace.classList.contains('drawer-collapsed')) {
+          this._toggleDrawer(true);
+        }
+        this._handleRecordVideo();
+      });
+    }
+
+    // Banner flotante tras abrir un enlace compartido (#jugada=...)
+    if (this.els.sharedBannerPlayBtn) {
+      this.els.sharedBannerPlayBtn.addEventListener('click', () => {
+        if ((this.store.state.frames?.length || 0) < 2) {
+          this._toast('Colocación estática de 1 fase: añade + Fase para animarla');
+          return;
+        }
+        this.animator.start();
+      });
+    }
+    if (this.els.sharedBannerSavePlayBtn) {
+      this.els.sharedBannerSavePlayBtn.addEventListener('click', () => {
+        this.animator.stop();
+        const saved = this.store.saveCurrentAsPlay({ title: this.store.state.title });
+        this._renderPlaybook();
+        if (this.els.sharedBanner) this.els.sharedBanner.classList.add('hidden');
+        this._toast(`"${saved.title}" guardada en Jugadas Maestras`);
+      });
+    }
+    if (this.els.sharedBannerSaveSystemBtn) {
+      this.els.sharedBannerSaveSystemBtn.addEventListener('click', () => {
+        this.animator.stop();
+        if (this.els.sharedBanner) this.els.sharedBanner.classList.add('hidden');
+        this._openSaveSystemModal(this.store.state.title, this.sharedPlayCategory || 'attack');
+      });
+    }
+    if (this.els.sharedBannerCloseBtn) {
+      this.els.sharedBannerCloseBtn.addEventListener('click', () => {
+        if (this.els.sharedBanner) this.els.sharedBanner.classList.add('hidden');
       });
     }
   }
@@ -994,7 +1196,7 @@ class FutsalBoardApp {
           role="tab"
           aria-selected="${i === state.currentBranchIndex}"
         >
-          <span>${b.name} (${b.frames.length})</span>
+          <span>${escapeHTML(b.name)} (${b.frames.length})</span>
         </button>
       `
         )
@@ -1015,7 +1217,7 @@ class FutsalBoardApp {
         role="tab"
         aria-selected="${i === state.currentFrameIndex}"
       >
-        <span>${f.name}</span>
+        <span>${escapeHTML(f.name)}</span>
       </button>
     `
       )
@@ -1096,25 +1298,36 @@ class FutsalBoardApp {
 
   _openBranchModal() {
     if (!this.els.branchModal || !this.els.branchNameInput) return;
-    this.pendingBranchSource = 'start';
+    const branches = this.store.state.branches || [];
+    const hasInitialBase = branches[0]?.name === 'Fase inicial';
+    const nextNum = hasInitialBase ? branches.length : branches.length + 1;
+    const initialFramesLen = branches[0]?.frames?.length || 1;
+    if (branches.length === 1 && this.store.state.currentFrameIndex > 0) {
+      this.pendingBranchSource = 'current';
+    } else if (initialFramesLen > 1) {
+      this.pendingBranchSource = 'initialEnd';
+    } else {
+      this.pendingBranchSource = 'start';
+    }
     if (this.els.branchSourceBtns) {
       this.els.branchSourceBtns.forEach((b) => {
-        b.classList.toggle('is-active', b.dataset.branchSource === 'start');
+        b.classList.toggle('is-active', b.dataset.branchSource === this.pendingBranchSource);
       });
     }
-    const nextNum = (this.store.state.branches?.length || 1) + 1;
     this.els.branchNameInput.value = `Variante ${nextNum}`;
     this.els.branchModal.classList.remove('hidden');
     this.els.branchNameInput.focus();
     this.els.branchNameInput.select();
   }
 
-  _openSaveSystemModal(suggestedName = '') {
+  _openSaveSystemModal(suggestedName = '', defaultCategory = 'attack') {
     if (!this.els.saveSystemModal || !this.els.systemNameInput) return;
-    this.pendingSystemCategory = 'attack';
+    this.pendingSystemCategory = ['attack', 'defense', 'special'].includes(defaultCategory)
+      ? defaultCategory
+      : 'attack';
     if (this.els.systemCategoryBtns) {
       this.els.systemCategoryBtns.forEach((b) => {
-        b.classList.toggle('is-active', b.dataset.systemCategory === 'attack');
+        b.classList.toggle('is-active', b.dataset.systemCategory === this.pendingSystemCategory);
       });
     }
     const cleaned = (suggestedName || '').trim();
@@ -1125,6 +1338,194 @@ class FutsalBoardApp {
     this.els.saveSystemModal.classList.remove('hidden');
     this.els.systemNameInput.focus();
     this.els.systemNameInput.select();
+  }
+
+  _buildSharePayloadFromCurrentBoard() {
+    const s = this.store.state;
+    return {
+      isFromBoard: true,
+      kind: 'play',
+      title: s.title,
+      notes: s.notes,
+      viewMode: s.viewMode,
+      surface: s.surface,
+      branches: s.branches,
+      frames: s.frames,
+    };
+  }
+
+  _buildSharePayloadForPlay(playId, isCustom) {
+    const source = isCustom ? this.store.customPlays : SAMPLE_PLAYS;
+    const play = source.find((p) => p.id === playId);
+    if (!play) return null;
+    const branches =
+      Array.isArray(play.branches) && play.branches.length > 0
+        ? play.branches
+        : [{ name: 'Fase inicial', frames: play.frames || [] }];
+    return {
+      isFromBoard: false,
+      kind: 'play',
+      title: play.title,
+      notes: play.notes || '',
+      viewMode: play.viewMode || 'full',
+      surface: play.surface || this.store.state.surface,
+      branches,
+      frames: branches[0].frames,
+    };
+  }
+
+  _buildSharePayloadForSystem(systemId) {
+    const formation = this.store.getSystemById(systemId);
+    if (!formation) return null;
+    let demo = getFormationDemo(systemId, this.targetTeam);
+    if (!demo && formation.demo) {
+      demo = this.targetTeam === 'away' ? mirrorSequence(formation.demo) : formation.demo;
+    }
+    if (demo) {
+      const branches =
+        Array.isArray(demo.branches) && demo.branches.length > 0
+          ? demo.branches
+          : [{ name: 'Fase inicial', frames: demo.frames || [] }];
+      return {
+        isFromBoard: false,
+        kind: 'system',
+        category: formation.category || 'attack',
+        title: demo.title || formation.name,
+        notes: demo.notes || formation.tip || formation.description || '',
+        viewMode: demo.viewMode || formation.viewMode || 'full',
+        surface: this.store.state.surface,
+        branches,
+        frames: branches[0].frames,
+      };
+    }
+    const seq = this.store.buildSystemPreviewSequence(systemId, this.targetTeam);
+    return seq ? { ...seq, isFromBoard: false } : null;
+  }
+
+  async _openShareModal(payload) {
+    if (!payload || !this.els.shareModal) return;
+    this.pendingSharePayload = payload;
+    this.activeShareInfo = null;
+
+    const isSystem = payload.kind === 'system';
+    const branchCount = payload.branches?.length || 1;
+    const totalFrames = payload.branches?.reduce((acc, b) => acc + (b.frames?.length || 0), 0) || 1;
+    const hasInitialBase = payload.branches?.[0]?.name === 'Fase inicial';
+    const variantNum = hasInitialBase && branchCount > 1 ? branchCount - 1 : branchCount;
+    const variantLabel = branchCount > 1 ? `${variantNum} var. · ` : '';
+
+    if (this.els.shareModalTitle) {
+      this.els.shareModalTitle.textContent = isSystem ? 'Compartir sistema de juego' : 'Compartir jugada';
+    }
+    if (this.els.shareModalMeta) {
+      this.els.shareModalMeta.textContent = `${payload.title || 'Pizarra Futsal'} · ${variantLabel}${totalFrames} fases`;
+    }
+    if (this.els.shareUrlInput) {
+      this.els.shareUrlInput.value = 'Generando enlace compacto...';
+    }
+    if (this.els.shareLengthNote) {
+      this.els.shareLengthNote.classList.add('hidden');
+    }
+    if (this.els.shareNativeBtn) {
+      this.els.shareNativeBtn.classList.toggle('hidden', typeof navigator.share !== 'function');
+    }
+
+    const canRecordVideo = (payload.branches || []).some((b) => (b.frames?.length || 0) >= 2);
+    if (this.els.shareRecordVideoBtn) {
+      this.els.shareRecordVideoBtn.disabled = !canRecordVideo;
+    }
+    if (this.els.shareVideoHint) {
+      this.els.shareVideoHint.textContent = canRecordVideo
+        ? 'Genera el vídeo HD (MP4/WebM) listo para enviarlo por WhatsApp.'
+        : 'Este sistema tiene 1 sola fase: añade + Fase para poder grabarlo en vídeo.';
+    }
+
+    this.els.shareModal.classList.remove('hidden');
+
+    try {
+      const baseUrl = `${window.location.origin}${window.location.pathname}`;
+      const info = await buildShareUrl(payload, baseUrl);
+      if (this.pendingSharePayload !== payload) return;
+      this.activeShareInfo = info;
+      if (this.els.shareUrlInput) {
+        this.els.shareUrlInput.value = info.url;
+      }
+      if (this.els.shareLengthNote) {
+        this.els.shareLengthNote.classList.toggle('hidden', !info.isLong);
+      }
+    } catch {
+      if (this.els.shareUrlInput) {
+        this.els.shareUrlInput.value = '';
+      }
+      this._toast('No se pudo generar el enlace de esta jugada');
+    }
+  }
+
+  async _copyShareUrl() {
+    const url = this.activeShareInfo?.url || this.els.shareUrlInput?.value || '';
+    if (!url || !url.startsWith('http')) return;
+    let copied = false;
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied && this.els.shareUrlInput) {
+      this.els.shareUrlInput.focus();
+      this.els.shareUrlInput.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+    }
+    this._toast(
+      copied
+        ? 'Enlace copiado: ya puedes pegarlo en WhatsApp o abrirlo en tu móvil'
+        : 'Selecciona el enlace superior y cópialo manualmente'
+    );
+  }
+
+  async _loadSharedPlayFromHash() {
+    const token = extractShareTokenFromHash(window.location.hash);
+    if (!token) return;
+
+    const cleanUrl = `${window.location.pathname}${window.location.search}`;
+    const decoded = await decodePlayFromShareToken(token);
+    if (typeof history?.replaceState === 'function') {
+      history.replaceState(null, '', cleanUrl);
+    }
+
+    if (!decoded) {
+      this._toast('El enlace compartido no es válido o está incompleto');
+      return;
+    }
+
+    this.animator.stop();
+    this.store.loadSequence(decoded);
+    this.sharedPlayCategory = decoded.category || 'attack';
+
+    if (this.els.sharedBanner) {
+      const branches = decoded.branches?.length || 1;
+      const frames = decoded.branches?.reduce((acc, b) => acc + (b.frames?.length || 0), 0) || 1;
+      const isSystem = decoded.kind === 'system';
+      const kindLabel = isSystem ? 'Sistema recibido' : 'Jugada recibida';
+      if (this.els.sharedBannerTitle) {
+        this.els.sharedBannerTitle.textContent = `${kindLabel}: ${decoded.title}`;
+      }
+      if (this.els.sharedBannerMeta) {
+        this.els.sharedBannerMeta.textContent = `${branches > 1 ? `${branches} secuencias · ` : ''}${frames} fases · Guárdala para tenerla siempre en tu móvil`;
+      }
+      if (this.els.sharedBannerPlayBtn) {
+        this.els.sharedBannerPlayBtn.hidden = (this.store.state.frames?.length || 0) < 2;
+      }
+      this.els.sharedBanner.classList.remove('hidden');
+    } else {
+      this._toast(`Cargado desde enlace: ${decoded.title}`);
+    }
   }
 
   async _handleRecordVideo() {
@@ -1234,9 +1635,11 @@ class FutsalBoardApp {
     this.els.textModal.classList.add('hidden');
     if (this.els.branchModal) this.els.branchModal.classList.add('hidden');
     if (this.els.saveSystemModal) this.els.saveSystemModal.classList.add('hidden');
+    if (this.els.shareModal) this.els.shareModal.classList.add('hidden');
     this._closeVideoModal();
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
+    this.pendingSharePayload = null;
   }
 
   _toast(message) {

@@ -235,6 +235,30 @@ button:disabled {
   color: var(--accent-danger);
 }
 
+.icon-btn.btn-share {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.42);
+  color: #34D399;
+}
+
+.icon-btn.btn-share:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #ECFDF5;
+}
+
+.icon-btn.btn-whatsapp {
+  background: #16A34A;
+  border-color: transparent;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.icon-btn.btn-whatsapp:hover:not(:disabled) {
+  background: #22C55E;
+  color: #052E16;
+}
+
 .surface-select {
   height: 32px;
   padding: 0 8px;
@@ -679,6 +703,24 @@ button:disabled {
   font-size: 11px;
 }
 
+.formation-tip-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.formation-tip-actions .formation-tip-action {
+  margin-top: 0;
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.formation-tip-share {
+  height: 28px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
 .formation-btn:hover {
   background: var(--bg-elevated);
   border-color: var(--border-strong);
@@ -745,6 +787,18 @@ button:disabled {
   border-color: var(--accent-primary);
 }
 
+.quick-btn.is-share {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34D399;
+}
+
+.quick-btn.is-share:hover {
+  background: rgba(16, 185, 129, 0.25);
+  border-color: rgba(52, 211, 153, 0.65);
+  color: #ECFDF5;
+}
+
 .header-save-btn {
   height: 24px;
   padding: 0 8px;
@@ -803,6 +857,20 @@ button:disabled {
 .play-card-del:hover {
   background: var(--accent-danger-soft);
   color: var(--accent-danger);
+}
+
+.play-card-share {
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  border-left: 1px solid var(--border-subtle);
+  color: #34D399;
+  transition: background var(--ease-fast), color var(--ease-fast);
+}
+
+.play-card-share:hover {
+  background: rgba(16, 185, 129, 0.18);
+  color: #ECFDF5;
 }
 
 .video-save-row {
@@ -1122,6 +1190,117 @@ button:disabled {
   color: var(--text-secondary);
 }
 
+/* --- Banner de jugada compartida y modal de compartir --- */
+
+.shared-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: min(680px, calc(100% - 20px));
+  padding: 7px 10px 7px 12px;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 10px;
+  box-shadow: var(--shadow-soft);
+  z-index: 22;
+}
+
+.shared-banner.hidden {
+  display: none;
+}
+
+.shared-banner-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shared-banner-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shared-banner-meta {
+  font-size: 10.5px;
+  color: var(--accent-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shared-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.shared-banner-actions .icon-btn {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+
+.modal-card-share {
+  width: min(460px, 94vw);
+}
+
+.share-url-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.share-url-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.share-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.share-actions-grid .icon-btn {
+  height: 36px;
+}
+
+.share-actions-grid .hidden {
+  display: none;
+}
+
+.share-video-box {
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.share-hint {
+  margin: 6px 0 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.share-hint.hidden {
+  display: none;
+}
+
 /* --- Toast de confirmación --- */
 
 .toast {
@@ -1379,6 +1558,32 @@ button:disabled {
     bottom: 8px;
     transform: translateX(-50%);
     max-width: calc(100% - 16px);
+  }
+
+  .shared-banner {
+    top: 38px;
+    max-width: calc(100% - 14px);
+    width: calc(100% - 14px);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 7px 9px;
+  }
+
+  .shared-banner-actions {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .shared-banner-actions .icon-btn {
+    height: 30px;
+    padding: 0 7px;
+    font-size: 10.5px;
+  }
+
+  .share-url-row {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .selection-bar .icon-btn {
