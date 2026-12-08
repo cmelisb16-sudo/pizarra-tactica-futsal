@@ -1165,21 +1165,11 @@ const DEMO_BUILDERS = {
   }),
 };
 
-/**
- * Devuelve la demostración animada completa para un sistema de juego.
- * Si team === 'away', espeja horizontalmente toda la pista e intercambia roles Local/Rival.
- */
-export function getFormationDemo(formationId, team = 'home') {
-  const builder = DEMO_BUILDERS[formationId];
-  if (!builder) return null;
-  const demo = builder();
-  if (team !== 'away') return demo;
-
-  // Espejar toda la secuencia para ver el sistema ejecutado por el equipo Rival (Rojo)
-  const mirrorFrames = demo.frames.map((f) => ({
+function mirrorFramesList(frames) {
+  return frames.map((f) => ({
     ...f,
     tokens: f.tokens.map((t) => {
-      if (t.team === 'ball') {
+      if (t.team === 'ball' || t.team === 'cone') {
         return { ...t, x: Number((40 - t.x).toFixed(2)), y: Number((20 - t.y).toFixed(2)) };
       }
       const swappedTeam = t.team === 'home' ? 'away' : 'home';
@@ -1193,19 +1183,45 @@ export function getFormationDemo(formationId, team = 'home') {
         facing: typeof t.facing === 'number' ? mirrorAngle(t.facing) : undefined,
       };
     }),
-    drawings: f.drawings.map((d) => ({
+    drawings: (f.drawings || []).map((d) => ({
       ...d,
       x1: typeof d.x1 === 'number' ? Number((40 - d.x1).toFixed(2)) : d.x1,
       y1: typeof d.y1 === 'number' ? Number((20 - d.y1).toFixed(2)) : d.y1,
       x2: typeof d.x2 === 'number' ? Number((40 - d.x2).toFixed(2)) : d.x2,
       y2: typeof d.y2 === 'number' ? Number((20 - d.y2).toFixed(2)) : d.y2,
+      points: Array.isArray(d.points)
+        ? d.points.map((pt) => ({ x: Number((40 - pt.x).toFixed(2)), y: Number((20 - pt.y).toFixed(2)) }))
+        : d.points,
     })),
   }));
+}
 
+/**
+ * Espeja una secuencia completa (fases y variantes) para verla ejecutada por el equipo Rival.
+ */
+export function mirrorSequence(seq) {
+  if (!seq) return null;
+  const branches = Array.isArray(seq.branches) && seq.branches.length > 0
+    ? seq.branches.map((b) => ({ ...b, frames: mirrorFramesList(b.frames) }))
+    : null;
+  const frames = branches ? branches[0].frames : mirrorFramesList(seq.frames || []);
   return {
-    ...demo,
-    title: `${demo.title} (Rival)`,
+    ...seq,
+    title: `${seq.title} (Rival)`,
     viewMode: 'full',
-    frames: mirrorFrames,
+    branches,
+    frames,
   };
+}
+
+/**
+ * Devuelve la demostración animada completa para un sistema de juego.
+ * Si team === 'away', espeja horizontalmente toda la pista e intercambia roles Local/Rival.
+ */
+export function getFormationDemo(formationId, team = 'home') {
+  const builder = DEMO_BUILDERS[formationId];
+  if (!builder) return null;
+  const demo = builder();
+  if (team !== 'away') return demo;
+  return mirrorSequence(demo);
 }

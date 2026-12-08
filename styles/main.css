@@ -626,6 +626,23 @@ button:disabled {
   color: #061224;
 }
 
+.custom-del-btn {
+  flex: 0 0 24px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  background: rgba(251, 113, 133, 0.08);
+  color: var(--text-muted);
+  font-size: 11px;
+  transition: background var(--ease-fast), color var(--ease-fast);
+}
+
+.custom-del-btn:hover {
+  background: var(--accent-danger-soft);
+  color: var(--accent-danger);
+}
+
 .formation-tip {
   margin-top: 8px;
   padding: 8px 10px;
@@ -709,29 +726,82 @@ button:disabled {
   color: #BEF264;
 }
 
+.quick-btn.is-save-custom {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: var(--accent-primary);
+}
+
+.quick-btn.is-save-custom:hover {
+  background: var(--accent-primary-soft);
+  border-color: var(--accent-primary);
+}
+
+.header-save-btn {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10.5px;
+  color: var(--accent-primary);
+  border-color: rgba(56, 189, 248, 0.38);
+}
+
 .playbook-list {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.play-card {
-  width: 100%;
-  text-align: left;
-  padding: 8px 10px;
+.play-row {
+  display: flex;
+  align-items: stretch;
   border-radius: 8px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
-  transition: all var(--ease-fast);
+  overflow: hidden;
+  transition: border-color var(--ease-fast), background var(--ease-fast);
+}
+
+.play-row.is-custom {
+  border-left: 3px solid var(--accent-primary);
+}
+
+.play-row:hover {
+  background: var(--bg-elevated);
+  border-color: var(--accent-primary);
+}
+
+.play-card {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  padding: 8px 10px;
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.play-card:hover {
-  background: var(--bg-elevated);
-  border-color: var(--accent-primary);
+.play-card-del {
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border-left: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  transition: background var(--ease-fast), color var(--ease-fast);
+}
+
+.play-card-del:hover {
+  background: var(--accent-danger-soft);
+  color: var(--accent-danger);
+}
+
+.video-save-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
 }
 
 .play-card-title {

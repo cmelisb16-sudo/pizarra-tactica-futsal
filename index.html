@@ -298,13 +298,19 @@
             <button id="reset-board-btn" class="quick-btn" type="button" title="Restablecer pista y fichas a la colocación inicial">
               ↺ Reiniciar
             </button>
+            <button id="save-system-btn" class="quick-btn is-save-custom" type="button" style="grid-column: span 2;" title="Guardar la pizarra actual (y su animación si tiene fases) dentro de Sistemas de Juego">
+              ★ Guardar en Sistemas de Juego
+            </button>
           </div>
         </div>
 
-        <!-- Sección: Jugadas Maestras precargadas -->
+        <!-- Sección: Jugadas Maestras precargadas y guardadas -->
         <div class="drawer-section">
           <div class="drawer-header">
             <h2 class="drawer-title">Jugadas Maestras</h2>
+            <button id="save-play-btn" class="icon-btn header-save-btn" type="button" title="Guardar esta jugada (con sus fases y variantes) en Jugadas Maestras">
+              + Guardar jugada
+            </button>
           </div>
           <div id="playbook-container" class="playbook-list"></div>
         </div>
@@ -462,6 +468,31 @@
     </div>
   </div>
 
+  <!-- Modal para guardar la pizarra actual como Sistema de Juego -->
+  <div id="save-system-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="save-system-title">
+    <div class="modal-card">
+      <h3 id="save-system-title" class="modal-title">Guardar en Sistemas de Juego</h3>
+      <form id="save-system-form">
+        <div class="form-field">
+          <label for="system-name-input">Nombre del sistema</label>
+          <input id="system-name-input" class="form-input" type="text" maxlength="40" placeholder="Ej. Mi Rombo Presión" required />
+        </div>
+        <div class="form-field">
+          <label>Tipo de sistema</label>
+          <div class="segmented" style="width:100%;" role="group" aria-label="Tipo de sistema">
+            <button type="button" class="segmented-btn is-active" style="flex:1;" data-system-category="attack">Ataque</button>
+            <button type="button" class="segmented-btn" style="flex:1;" data-system-category="defense">Defensa</button>
+            <button type="button" class="segmented-btn" style="flex:1;" data-system-category="special">ABP / 5v4</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="save-system-cancel-btn" class="icon-btn">Cancelar</button>
+          <button type="submit" class="icon-btn btn-primary">Guardar sistema</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal de vista previa y compartición de vídeo grabado -->
   <div id="video-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="video-modal-title">
     <div class="modal-card modal-card-video">
@@ -471,6 +502,10 @@
       <div class="form-field" style="margin-top:10px;margin-bottom:0;">
         <label for="video-name-input">Nombre del vídeo / jugada</label>
         <input id="video-name-input" class="form-input" type="text" maxlength="64" placeholder="Ej. Salida 3-1 variantes" />
+      </div>
+      <div class="video-save-row">
+        <button type="button" id="video-save-play-btn" class="quick-btn is-save-custom">+ A Jugadas Maestras</button>
+        <button type="button" id="video-save-system-btn" class="quick-btn is-save-custom">+ A Sistemas de Juego</button>
       </div>
       <div class="modal-actions">
         <button type="button" id="video-close-btn" class="icon-btn">Cerrar</button>

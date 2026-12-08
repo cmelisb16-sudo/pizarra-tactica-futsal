@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { COURT_SPEC } from '../src/config/courtSpec.js';
 import { FORMATIONS, SAMPLE_PLAYS } from '../src/config/formations.js';
-import { getFormationDemo } from '../src/config/formationDemos.js';
+import { getFormationDemo, mirrorSequence } from '../src/config/formationDemos.js';
 import { CoordinateSystem } from '../src/core/coordinateSystem.js';
 import { TacticalStore } from '../src/core/store.js';
 import { interpolateTokens } from '../src/core/animator.js';
@@ -175,6 +175,28 @@ test('TacticalStore gestiona Undo/Redo, sistemas reflejados para el rival y fase
   // slugifyTitle genera nombres de fichero limpios sin acentos ni símbolos
   assert.equal(slugifyTitle('Salida 3-1 · Paralela al Pívot!'), 'salida-3-1-paralela-al-pivot');
   assert.equal(slugifyTitle('', 'jugada-futsal'), 'jugada-futsal');
+
+  // Guardar jugada propia en Jugadas Maestras y sistema propio (con demo animada) en Sistemas de Juego
+  const savedPlay = store.saveCurrentAsPlay({ title: 'Mi Jugada Personal' });
+  assert.equal(store.customPlays.length, 1);
+  assert.equal(savedPlay.branches.length, 2);
+  store.resetBoard();
+  assert.equal(store.loadCustomPlay(savedPlay.id), true);
+  assert.equal(store.state.title, 'Mi Jugada Personal');
+  assert.equal(store.state.branches.length, 2);
+  assert.equal(store.deleteCustomPlay(savedPlay.id), true);
+  assert.equal(store.customPlays.length, 0);
+
+  const savedSystem = store.saveCurrentAsSystem({ name: 'Mi Rombo Especial', category: 'defense' });
+  assert.equal(store.customSystems.length, 1);
+  assert.equal(savedSystem.category, 'defense');
+  assert.equal(savedSystem.featured, true);
+  assert.ok(savedSystem.demo && savedSystem.demo.branches.length === 2, 'Sistema propio conserva animación multi-variante');
+  const mirroredCustom = mirrorSequence(savedSystem.demo);
+  assert.ok(mirroredCustom && mirroredCustom.title.includes('(Rival)'));
+  store.applyFormation(savedSystem.id, 'away');
+  assert.equal(store.deleteCustomSystem(savedSystem.id), true);
+  assert.equal(store.customSystems.length, 0);
 });
 
 test('interpolateTokens interpola suavemente las posiciones entre fases', () => {

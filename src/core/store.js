@@ -1,6 +1,7 @@
 import { createDefaultTokens, FORMATIONS, SAMPLE_PLAYS } from '../config/formations.js';
 
 const STORAGE_KEY = 'pizarra_futsal_40x20_state_v1';
+const LIBRARY_STORAGE_KEY = 'pizarra_futsal_40x20_library_v1';
 const MAX_HISTORY = 50;
 
 function deepClone(obj) {
@@ -21,8 +22,45 @@ export class TacticalStore {
     this.listeners = new Set();
     this.undoStack = [];
     this.redoStack = [];
+    this.library = this._loadLibrary();
     this.state = this._createInitialState();
     this._hydrateFromStorage();
+  }
+
+  _loadLibrary() {
+    if (typeof localStorage === 'undefined') return { customPlays: [], customSystems: [] };
+    try {
+      const raw = localStorage.getItem(LIBRARY_STORAGE_KEY);
+      if (!raw) return { customPlays: [], customSystems: [] };
+      const parsed = JSON.parse(raw);
+      return {
+        customPlays: Array.isArray(parsed?.customPlays) ? parsed.customPlays : [],
+        customSystems: Array.isArray(parsed?.customSystems) ? parsed.customSystems : [],
+      };
+    } catch {
+      return { customPlays: [], customSystems: [] };
+    }
+  }
+
+  _persistLibrary() {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(this.library));
+    } catch {
+      // Sin espacio o modo privado
+    }
+  }
+
+  get customPlays() {
+    return this.library.customPlays;
+  }
+
+  get customSystems() {
+    return this.library.customSystems;
+  }
+
+  getSystemById(systemId) {
+    return FORMATIONS[systemId] || this.library.customSystems.find((s) => s.id === systemId) || null;
   }
 
   _createInitialState() {
@@ -436,7 +474,7 @@ export class TacticalStore {
   // --- Sistemas tácticos (Formaciones) ---
 
   applyFormation(formationId, team = 'home') {
-    const formation = FORMATIONS[formationId];
+    const formation = this.getSystemById(formationId);
     if (!formation) return;
     this.pushSnapshot();
 
@@ -469,6 +507,126 @@ export class TacticalStore {
     }
 
     this.notify();
+  }
+
+  // --- Biblioteca personal (Jugadas Maestras y Sistemas guardados en la Web App) ---
+
+  saveCurrentAsPlay({ title } = {}) {
+    const playTitle =
+      typeof title === 'string' && title.trim()
+        ? title.trim().slice(0, 64)
+        : (this.state.title || 'Mi jugada táctica').trim().slice(0, 64);
+    const branches = deepClone(this.state.branches);
+    const play = {
+      id: uid('uplay'),
+      isCustom: true,
+      title: playTitle,
+      notes: this.state.notes || '',
+      viewMode: this.state.viewMode,
+      surface: this.state.surface,
+      branches,
+      frames: branches[0].frames,
+      createdAt: new Date().toISOString(),
+    };
+    this.library.customPlays.unshift(play);
+    this._persistLibrary();
+    this.notify(false);
+    return play;
+  }
+
+  loadCustomPlay(playId) {
+    const play = this.library.customPlays.find((p) => p.id === playId);
+    if (!play) return false;
+    this.loadSequence(play);
+    return true;
+  }
+
+  deleteCustomPlay(playId) {
+    const prevLen = this.library.customPlays.length;
+    this.library.customPlays = this.library.customPlays.filter((p) => p.id !== playId);
+    if (this.library.customPlays.length === prevLen) return false;
+    this._persistLibrary();
+    this.notify(false);
+    return true;
+  }
+
+  saveCurrentAsSystem({ name, category = 'attack', description, team = 'home' } = {}) {
+    const systemName =
+      typeof name === 'string' && name.trim()
+        ? name.trim().slice(0, 40)
+        : (this.state.title || 'Mi sistema táctico').trim().slice(0, 40);
+    const validCategory = ['attack', 'defense', 'special'].includes(category) ? category : 'attack';
+    const baseFrame = this.state.branches[0]?.frames[0] || this.currentFrame;
+    const targetKey = team === 'away' ? 'away' : 'home';
+    const teamTokens = baseFrame.tokens.filter((t) => t.team === targetKey);
+    const positions = teamTokens.map((t) => {
+      const rawFacing = typeof t.facing === 'number' ? t.facing : (targetKey === 'away' ? Math.PI : 0);
+      const facing =
+        targetKey === 'home'
+          ? rawFacing
+          : Number((((Math.PI - rawFacing) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2));
+      return {
+        x: targetKey === 'home' ? t.x : Number((40 - t.x).toFixed(2)),
+        y: targetKey === 'home' ? t.y : Number((20 - t.y).toFixed(2)),
+        role: t.role || 'ALA',
+        isGK: Boolean(t.isGK),
+        isFlyingGK: Boolean(t.isFlyingGK),
+        facing,
+      };
+    });
+    const ballToken = baseFrame.tokens.find((t) => t.team === 'ball');
+    const ball = ballToken
+      ? {
+          x: targetKey === 'home' ? ballToken.x : Number((40 - ballToken.x).toFixed(2)),
+          y: targetKey === 'home' ? ballToken.y : Number((20 - ballToken.y).toFixed(2)),
+        }
+      : null;
+
+    const hasAnimation = this.state.branches.some((b) => Array.isArray(b.frames) && b.frames.length >= 2);
+    const demo = hasAnimation
+      ? {
+          title: systemName,
+          notes: this.state.notes || '',
+          viewMode: this.state.viewMode,
+          branches: deepClone(this.state.branches),
+          frames: deepClone(this.state.branches[0].frames),
+        }
+      : null;
+
+    const desc =
+      typeof description === 'string' && description.trim()
+        ? description.trim()
+        : hasAnimation
+          ? 'Sistema propio con movimiento animado guardado.'
+          : 'Colocación táctica propia guardada.';
+
+    const system = {
+      id: uid('usys'),
+      isCustom: true,
+      featured: true,
+      category: validCategory,
+      viewMode: this.state.viewMode,
+      name: systemName,
+      description: desc,
+      tip: this.state.notes ? this.state.notes : desc,
+      positions,
+      ball,
+      demo,
+      createdAt: new Date().toISOString(),
+    };
+    this.library.customSystems.unshift(system);
+    this._persistLibrary();
+    this.notify(false);
+    return system;
+  }
+
+  deleteCustomSystem(systemId) {
+    const prevLen = this.library.customSystems.length;
+    this.library.customSystems = this.library.customSystems.filter((s) => s.id !== systemId);
+    if (this.library.customSystems.length === prevLen) return false;
+    this._persistLibrary();
+    this.notify(false);
+    return true;
   }
 
   // --- Dibujos y trazos tácticos ---

@@ -1,6 +1,6 @@
 import { DRAWING_TOOLS, TACTICAL_COLORS } from './config/courtSpec.js';
 import { FORMATIONS, SAMPLE_PLAYS } from './config/formations.js';
-import { getFormationDemo } from './config/formationDemos.js';
+import { getFormationDemo, mirrorSequence } from './config/formationDemos.js';
 import { CoordinateSystem } from './core/coordinateSystem.js';
 import { TacticalStore } from './core/store.js';
 import { PlayAnimator } from './core/animator.js';
@@ -31,6 +31,7 @@ class FutsalBoardApp {
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
     this.pendingBranchSource = 'start';
+    this.pendingSystemCategory = 'attack';
     this.toastTimer = null;
     this.isRecordingVideo = false;
     this.lastRecordedVideo = null;
@@ -126,6 +127,8 @@ class FutsalBoardApp {
       addPlayerBtn: document.getElementById('add-player-btn'),
       addConeBtn: document.getElementById('add-cone-btn'),
       resetBoardBtn: document.getElementById('reset-board-btn'),
+      saveSystemBtn: document.getElementById('save-system-btn'),
+      savePlayBtn: document.getElementById('save-play-btn'),
       playbookContainer: document.getElementById('playbook-container'),
       notesInput: document.getElementById('coach-notes-input'),
       playPauseBtn: document.getElementById('play-pause-btn'),
@@ -157,10 +160,17 @@ class FutsalBoardApp {
       branchNameInput: document.getElementById('branch-name-input'),
       branchSourceBtns: [...document.querySelectorAll('[data-branch-source]')],
       branchCancelBtn: document.getElementById('branch-cancel-btn'),
+      saveSystemModal: document.getElementById('save-system-modal'),
+      saveSystemForm: document.getElementById('save-system-form'),
+      systemNameInput: document.getElementById('system-name-input'),
+      systemCategoryBtns: [...document.querySelectorAll('[data-system-category]')],
+      saveSystemCancelBtn: document.getElementById('save-system-cancel-btn'),
       videoModal: document.getElementById('video-modal'),
       videoPreview: document.getElementById('video-preview'),
       videoMeta: document.getElementById('video-meta'),
       videoNameInput: document.getElementById('video-name-input'),
+      videoSavePlayBtn: document.getElementById('video-save-play-btn'),
+      videoSaveSystemBtn: document.getElementById('video-save-system-btn'),
       videoCloseBtn: document.getElementById('video-close-btn'),
       videoDownloadBtn: document.getElementById('video-download-btn'),
       videoShareBtn: document.getElementById('video-share-btn'),
@@ -199,45 +209,53 @@ class FutsalBoardApp {
     `
     ).join('');
 
-    // 3. Sistemas de juego reglamentarios (filtrables por categoría)
+    // 3. Sistemas de juego (propios + reglamentarios) y jugadas maestras
     this._renderFormations();
+    this._renderPlaybook();
+  }
 
-    // 4. Jugadas maestras precargadas
-    this.els.playbookContainer.innerHTML = SAMPLE_PLAYS.map(
-      (p) => `
-      <button class="play-card" data-play="${p.id}" type="button">
-        <span>
-          <span class="play-card-title">${p.title}</span>
-          <span class="play-card-meta">${p.frames.length} fases · ${p.viewMode === 'half' ? 'Media pista' : '40×20m'}</span>
-        </span>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-          <polygon points="6 4 20 12 6 20 6 4" />
-        </svg>
-      </button>
-    `
-    ).join('');
+  _renderPlaybook() {
+    const allPlays = [...this.store.customPlays, ...SAMPLE_PLAYS];
+    this.els.playbookContainer.innerHTML = allPlays
+      .map((p) => {
+        const branchesCount = Array.isArray(p.branches) ? p.branches.length : 1;
+        const framesCount = Array.isArray(p.frames) ? p.frames.length : p.branches?.[0]?.frames?.length || 1;
+        const variantPart = branchesCount > 1 ? `${branchesCount} var. · ` : '';
+        const viewPart = p.viewMode === 'half' ? 'Media pista' : '40×20m';
+        const customAttr = p.isCustom ? `data-custom-play="${p.id}"` : `data-play="${p.id}"`;
+        const delBtn = p.isCustom
+          ? `<button class="play-card-del" data-delete-play="${p.id}" type="button" title="Eliminar jugada guardada" aria-label="Eliminar ${p.title}">✕</button>`
+          : '';
+        return `
+      <div class="play-row ${p.isCustom ? 'is-custom' : ''}">
+        <button class="play-card" ${customAttr} type="button">
+          <span>
+            <span class="play-card-title">${p.isCustom ? '★ ' : ''}${p.title}</span>
+            <span class="play-card-meta">${variantPart}${framesCount} fases · ${viewPart}</span>
+          </span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
+        </button>
+        ${delBtn}
+      </div>
+    `;
+      })
+      .join('');
   }
 
   _renderFormations() {
-    const list = Object.values(FORMATIONS).filter((f) => {
+    const allSystems = [...this.store.customSystems, ...Object.values(FORMATIONS)];
+    const list = allSystems.filter((f) => {
       if (this.formationFilter === 'featured') return Boolean(f.featured);
       if (this.formationFilter === 'all') return true;
       return f.category === this.formationFilter;
     });
     this.els.formationsContainer.innerHTML = list
-      .map(
-        (f) => `
-      <div class="formation-card ${this.activeFormationId === f.id ? 'is-active' : ''}" data-category="${f.category || 'attack'}">
-        <button
-          class="formation-btn"
-          data-formation="${f.id}"
-          type="button"
-          title="Colocar ${f.name} — ${f.description}"
-        >
-          <span class="formation-name">${f.name}</span>
-          <span class="formation-sub">${f.description}</span>
-        </button>
-        <button
+      .map((f) => {
+        const hasDemo = Boolean(f.demo || !f.isCustom);
+        const demoBtn = hasDemo
+          ? `<button
           class="formation-demo-btn"
           data-formation-demo="${f.id}"
           type="button"
@@ -247,16 +265,36 @@ class FutsalBoardApp {
           <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <polygon points="6 4 20 12 6 20 6 4" />
           </svg>
+        </button>`
+          : '';
+        const delBtn = f.isCustom
+          ? `<button class="custom-del-btn" data-delete-system="${f.id}" type="button" title="Eliminar sistema guardado" aria-label="Eliminar ${f.name}">✕</button>`
+          : '';
+        return `
+      <div class="formation-card ${this.activeFormationId === f.id ? 'is-active' : ''}" data-category="${f.category || 'attack'}">
+        <button
+          class="formation-btn"
+          data-formation="${f.id}"
+          type="button"
+          title="Colocar ${f.name} — ${f.description}"
+        >
+          <span class="formation-name">${f.isCustom ? '★ ' : ''}${f.name}</span>
+          <span class="formation-sub">${f.description}</span>
         </button>
+        ${demoBtn}
+        ${delBtn}
       </div>
-    `
-      )
+    `;
+      })
       .join('');
   }
 
   _playFormationDemo(formationId) {
-    const formation = FORMATIONS[formationId];
-    const demo = getFormationDemo(formationId, this.targetTeam);
+    const formation = this.store.getSystemById(formationId);
+    let demo = getFormationDemo(formationId, this.targetTeam);
+    if (!demo && formation?.demo) {
+      demo = this.targetTeam === 'away' ? mirrorSequence(formation.demo) : formation.demo;
+    }
     if (!formation || !demo) return;
     this.animator.stop();
     this.activeFormationId = formationId;
@@ -270,12 +308,16 @@ class FutsalBoardApp {
 
   _showFormationTip(formation) {
     if (!this.els.formationTip || !formation) return;
+    const hasDemo = Boolean(formation.demo || !formation.isCustom);
+    const demoAction = hasDemo
+      ? `<button type="button" class="icon-btn btn-primary formation-tip-action" data-formation-demo="${formation.id}">
+        ▶ Ver cómo se mueve (animación)
+      </button>`
+      : '';
     this.els.formationTip.innerHTML = `
       <strong>${formation.name}</strong>
       <span>${formation.tip || formation.description}</span>
-      <button type="button" class="icon-btn btn-primary formation-tip-action" data-formation-demo="${formation.id}">
-        ▶ Ver cómo se mueve (animación)
-      </button>
+      ${demoAction}
     `;
     this.els.formationTip.classList.remove('hidden');
   }
@@ -424,6 +466,18 @@ class FutsalBoardApp {
     }
 
     this.els.formationsContainer.addEventListener('click', (e) => {
+      const delSysBtn = e.target.closest('[data-delete-system]');
+      if (delSysBtn) {
+        if (this.store.deleteCustomSystem(delSysBtn.dataset.deleteSystem)) {
+          if (this.activeFormationId === delSysBtn.dataset.deleteSystem) {
+            this.activeFormationId = null;
+            if (this.els.formationTip) this.els.formationTip.classList.add('hidden');
+          }
+          this._renderFormations();
+          this._toast('Sistema eliminado de tu lista');
+        }
+        return;
+      }
       const demoBtn = e.target.closest('[data-formation-demo]');
       if (demoBtn) {
         this._playFormationDemo(demoBtn.dataset.formationDemo);
@@ -431,7 +485,7 @@ class FutsalBoardApp {
       }
       const btn = e.target.closest('[data-formation]');
       if (!btn) return;
-      const formation = FORMATIONS[btn.dataset.formation];
+      const formation = this.store.getSystemById(btn.dataset.formation);
       if (!formation) return;
       this.animator.stop();
       this.activeFormationId = formation.id;
@@ -439,7 +493,8 @@ class FutsalBoardApp {
       this._renderFormations();
       this._showFormationTip(formation);
       const teamLabel = this.targetTeam === 'home' ? 'Local' : 'Rival';
-      this._toast(`Sistema ${formation.name} aplicado (${teamLabel}) · Pulsa ▶ para ver movimiento`);
+      const hasDemo = Boolean(formation.demo || !formation.isCustom);
+      this._toast(`Sistema ${formation.name} aplicado (${teamLabel})${hasDemo ? ' · Pulsa ▶ para ver movimiento' : ''}`);
       if (window.innerWidth <= 1024) this._toggleDrawer(true);
     });
 
@@ -509,12 +564,47 @@ class FutsalBoardApp {
 
     this.els.resetBoardBtn.addEventListener('click', () => {
       this.animator.stop();
+      this.activeFormationId = null;
+      if (this.els.formationTip) this.els.formationTip.classList.add('hidden');
+      this._renderFormations();
       this.store.resetBoard();
       this._toast('Pizarra restablecida');
     });
 
-    // Jugadas maestras
+    if (this.els.saveSystemBtn) {
+      this.els.saveSystemBtn.addEventListener('click', () => {
+        this.animator.stop();
+        this._openSaveSystemModal(this.store.state.title);
+      });
+    }
+
+    if (this.els.savePlayBtn) {
+      this.els.savePlayBtn.addEventListener('click', () => {
+        this.animator.stop();
+        const saved = this.store.saveCurrentAsPlay({ title: this.store.state.title });
+        this._renderPlaybook();
+        this._toast(`"${saved.title}" añadida a Jugadas Maestras`);
+      });
+    }
+
+    // Jugadas maestras (guardadas + precargadas)
     this.els.playbookContainer.addEventListener('click', (e) => {
+      const delPlayBtn = e.target.closest('[data-delete-play]');
+      if (delPlayBtn) {
+        if (this.store.deleteCustomPlay(delPlayBtn.dataset.deletePlay)) {
+          this._renderPlaybook();
+          this._toast('Jugada eliminada de tu lista');
+        }
+        return;
+      }
+      const customCard = e.target.closest('[data-custom-play]');
+      if (customCard) {
+        this.animator.stop();
+        this.store.loadCustomPlay(customCard.dataset.customPlay);
+        this._toast(`Jugada cargada: ${this.store.state.title}`);
+        if (window.innerWidth <= 1024) this._toggleDrawer(true);
+        return;
+      }
       const card = e.target.closest('[data-play]');
       if (!card) return;
       this.animator.stop();
@@ -680,11 +770,62 @@ class FutsalBoardApp {
       });
     }
 
+    // Modal guardar como Sistema de Juego
+    if (this.els.saveSystemCancelBtn) {
+      this.els.saveSystemCancelBtn.addEventListener('click', () => this._closeModals());
+    }
+    if (this.els.saveSystemModal) {
+      this.els.saveSystemModal.addEventListener('click', (e) => {
+        if (e.target === this.els.saveSystemModal) this._closeModals();
+      });
+    }
+    if (this.els.systemCategoryBtns) {
+      this.els.systemCategoryBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.pendingSystemCategory = btn.dataset.systemCategory || 'attack';
+          this.els.systemCategoryBtns.forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.systemCategory === this.pendingSystemCategory);
+          });
+        });
+      });
+    }
+    if (this.els.saveSystemForm) {
+      this.els.saveSystemForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = this.els.systemNameInput?.value.trim() || '';
+        const saved = this.store.saveCurrentAsSystem({
+          name,
+          category: this.pendingSystemCategory,
+          team: this.targetTeam,
+        });
+        this.activeFormationId = saved.id;
+        this._renderFormations();
+        this._showFormationTip(saved);
+        this._closeModals();
+        this._toast(`"${saved.name}" añadido a Sistemas de Juego`);
+      });
+    }
+
     // Modal de vídeo grabado y compartición
     if (this.els.videoNameInput) {
       this.els.videoNameInput.addEventListener('input', (e) => {
         const val = e.target.value.trim();
         if (val) this.store.setTitle(val);
+      });
+    }
+    if (this.els.videoSavePlayBtn) {
+      this.els.videoSavePlayBtn.addEventListener('click', () => {
+        const customName = this.els.videoNameInput?.value.trim() || this.store.state.title;
+        const saved = this.store.saveCurrentAsPlay({ title: customName });
+        this._renderPlaybook();
+        this._toast(`"${saved.title}" guardada en Jugadas Maestras`);
+      });
+    }
+    if (this.els.videoSaveSystemBtn) {
+      this.els.videoSaveSystemBtn.addEventListener('click', () => {
+        const customName = this.els.videoNameInput?.value.trim() || this.store.state.title;
+        this._closeVideoModal();
+        this._openSaveSystemModal(customName);
       });
     }
     if (this.els.videoCloseBtn) {
@@ -968,6 +1109,24 @@ class FutsalBoardApp {
     this.els.branchNameInput.select();
   }
 
+  _openSaveSystemModal(suggestedName = '') {
+    if (!this.els.saveSystemModal || !this.els.systemNameInput) return;
+    this.pendingSystemCategory = 'attack';
+    if (this.els.systemCategoryBtns) {
+      this.els.systemCategoryBtns.forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.systemCategory === 'attack');
+      });
+    }
+    const cleaned = (suggestedName || '').trim();
+    this.els.systemNameInput.value =
+      cleaned && cleaned !== 'Pizarra Libre · 40×20m'
+        ? cleaned.slice(0, 40)
+        : `Mi Sistema ${this.store.customSystems.length + 1}`;
+    this.els.saveSystemModal.classList.remove('hidden');
+    this.els.systemNameInput.focus();
+    this.els.systemNameInput.select();
+  }
+
   async _handleRecordVideo() {
     if (this.isRecordingVideo) return;
     const hasPlayable = (this.store.state.branches || []).some((b) => b.frames.length >= 2);
@@ -1074,6 +1233,7 @@ class FutsalBoardApp {
     this.els.tokenModal.classList.add('hidden');
     this.els.textModal.classList.add('hidden');
     if (this.els.branchModal) this.els.branchModal.classList.add('hidden');
+    if (this.els.saveSystemModal) this.els.saveSystemModal.classList.add('hidden');
     this._closeVideoModal();
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;

@@ -3,7 +3,7 @@
  * Diseñado para funcionar en pabellones sin cobertura ni Wi-Fi y bajo
  * cualquier subruta (incluido GitHub Pages /<repo>/).
  */
-const CACHE_NAME = 'pizarra-futsal-v1.6.1';
+const CACHE_NAME = 'pizarra-futsal-v1.7.0';
 
 const PRECACHE_ASSETS = [
   './',
@@ -35,7 +35,16 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then((cache) =>
+        Promise.all(
+          PRECACHE_ASSETS.map((url) =>
+            fetch(new Request(url, { cache: 'no-cache' })).then((res) => {
+              if (!res.ok) throw new Error(`Precache failed for ${url}`);
+              return cache.put(url, res);
+            })
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
