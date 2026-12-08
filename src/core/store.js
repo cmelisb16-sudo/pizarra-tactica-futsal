@@ -26,6 +26,14 @@ export class TacticalStore {
   }
 
   _createInitialState() {
+    const initialFrames = [
+      {
+        id: uid('frame'),
+        name: 'Fase 1',
+        tokens: createDefaultTokens(),
+        drawings: [],
+      },
+    ];
     return {
       title: 'Pizarra Libre · 40×20m',
       notes: 'Usa las herramientas de la izquierda para dibujar desmarques, pases, conducciones o bloqueos. Añade fases en la barra inferior para animar la jugada.',
@@ -40,16 +48,65 @@ export class TacticalStore {
       selectedTokenId: null,
       playbackSpeed: 1,
       isPlaying: false,
-      currentFrameIndex: 0,
-      frames: [
+      currentBranchIndex: 0,
+      branches: [
         {
-          id: uid('frame'),
-          name: 'Fase 1',
-          tokens: createDefaultTokens(),
-          drawings: [],
+          id: uid('branch'),
+          name: 'Rama 1',
+          frames: initialFrames,
         },
       ],
+      currentFrameIndex: 0,
+      frames: initialFrames,
     };
+  }
+
+  _normalizeBranches(rawBranches, fallbackFrames) {
+    if (Array.isArray(rawBranches) && rawBranches.length > 0) {
+      const valid = rawBranches
+        .filter((b) => b && Array.isArray(b.frames) && b.frames.length > 0)
+        .map((b, idx) => ({
+          id: b.id || uid('branch'),
+          name: typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 36) : `Rama ${idx + 1}`,
+          frames: deepClone(b.frames),
+        }));
+      if (valid.length > 0) return valid;
+    }
+    if (Array.isArray(fallbackFrames) && fallbackFrames.length > 0) {
+      return [
+        {
+          id: uid('branch'),
+          name: 'Rama 1',
+          frames: deepClone(fallbackFrames),
+        },
+      ];
+    }
+    return null;
+  }
+
+  _syncActiveFrames() {
+    if (!Array.isArray(this.state.branches) || this.state.branches.length === 0) {
+      this.state.branches = [
+        {
+          id: uid('branch'),
+          name: 'Rama 1',
+          frames: [
+            {
+              id: uid('frame'),
+              name: 'Fase 1',
+              tokens: createDefaultTokens(),
+              drawings: [],
+            },
+          ],
+        },
+      ];
+    }
+    const maxB = this.state.branches.length - 1;
+    this.state.currentBranchIndex = Math.max(0, Math.min(this.state.currentBranchIndex || 0, maxB));
+    const activeBranch = this.state.branches[this.state.currentBranchIndex];
+    this.state.frames = activeBranch.frames;
+    const maxF = Math.max(0, this.state.frames.length - 1);
+    this.state.currentFrameIndex = Math.max(0, Math.min(this.state.currentFrameIndex || 0, maxF));
   }
 
   _hydrateFromStorage() {
@@ -58,14 +115,16 @@ export class TacticalStore {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved && Array.isArray(saved.frames) && saved.frames.length > 0) {
+      const branches = this._normalizeBranches(saved?.branches, saved?.frames);
+      if (saved && branches) {
         this.state = {
           ...this.state,
           ...saved,
+          branches,
           isPlaying: false,
           selectedTokenId: null,
-          currentFrameIndex: Math.min(saved.currentFrameIndex || 0, saved.frames.length - 1),
         };
+        this._syncActiveFrames();
       }
     } catch {
       // Ignorar datos corruptos en localStorage
@@ -85,8 +144,9 @@ export class TacticalStore {
         showLabels: this.state.showLabels,
         activeColor: this.state.activeColor,
         strokeWidth: this.state.strokeWidth,
+        currentBranchIndex: this.state.currentBranchIndex,
+        branches: this.state.branches,
         currentFrameIndex: this.state.currentFrameIndex,
-        frames: this.state.frames,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
     } catch {
@@ -106,6 +166,10 @@ export class TacticalStore {
     }
   }
 
+  get currentBranch() {
+    return this.state.branches[this.state.currentBranchIndex];
+  }
+
   get currentFrame() {
     return this.state.frames[this.state.currentFrameIndex];
   }
@@ -121,7 +185,8 @@ export class TacticalStore {
   /** Guarda una instantánea reversible antes de una mutación táctica */
   pushSnapshot() {
     this.undoStack.push({
-      frames: deepClone(this.state.frames),
+      branches: deepClone(this.state.branches),
+      currentBranchIndex: this.state.currentBranchIndex,
       currentFrameIndex: this.state.currentFrameIndex,
       title: this.state.title,
       notes: this.state.notes,
@@ -135,14 +200,17 @@ export class TacticalStore {
   undo() {
     if (!this.canUndo) return false;
     this.redoStack.push({
-      frames: deepClone(this.state.frames),
+      branches: deepClone(this.state.branches),
+      currentBranchIndex: this.state.currentBranchIndex,
       currentFrameIndex: this.state.currentFrameIndex,
       title: this.state.title,
       notes: this.state.notes,
     });
     const prev = this.undoStack.pop();
-    this.state.frames = prev.frames;
-    this.state.currentFrameIndex = Math.min(prev.currentFrameIndex, prev.frames.length - 1);
+    this.state.branches = prev.branches;
+    this.state.currentBranchIndex = prev.currentBranchIndex ?? 0;
+    this.state.currentFrameIndex = prev.currentFrameIndex ?? 0;
+    this._syncActiveFrames();
     this.state.title = prev.title;
     this.state.notes = prev.notes;
     this.state.selectedTokenId = null;
@@ -153,14 +221,17 @@ export class TacticalStore {
   redo() {
     if (!this.canRedo) return false;
     this.undoStack.push({
-      frames: deepClone(this.state.frames),
+      branches: deepClone(this.state.branches),
+      currentBranchIndex: this.state.currentBranchIndex,
       currentFrameIndex: this.state.currentFrameIndex,
       title: this.state.title,
       notes: this.state.notes,
     });
     const next = this.redoStack.pop();
-    this.state.frames = next.frames;
-    this.state.currentFrameIndex = Math.min(next.currentFrameIndex, next.frames.length - 1);
+    this.state.branches = next.branches;
+    this.state.currentBranchIndex = next.currentBranchIndex ?? 0;
+    this.state.currentFrameIndex = next.currentFrameIndex ?? 0;
+    this._syncActiveFrames();
     this.state.title = next.title;
     this.state.notes = next.notes;
     this.state.selectedTokenId = null;
@@ -423,12 +494,7 @@ export class TacticalStore {
 
   resetBoard() {
     this.pushSnapshot();
-    this.state.title = 'Pizarra Libre · 40×20m';
-    this.state.notes = '';
-    this.state.viewMode = 'full';
-    this.state.currentFrameIndex = 0;
-    this.state.selectedTokenId = null;
-    this.state.frames = [
+    const initialFrames = [
       {
         id: uid('frame'),
         name: 'Fase 1',
@@ -436,10 +502,81 @@ export class TacticalStore {
         drawings: [],
       },
     ];
+    this.state.title = 'Pizarra Libre · 40×20m';
+    this.state.notes = '';
+    this.state.viewMode = 'full';
+    this.state.branches = [
+      {
+        id: uid('branch'),
+        name: 'Rama 1',
+        frames: initialFrames,
+      },
+    ];
+    this.state.currentBranchIndex = 0;
+    this.state.currentFrameIndex = 0;
+    this._syncActiveFrames();
+    this.state.selectedTokenId = null;
     this.notify();
   }
 
-  // --- Gestión de fases (Playbook / Animación) ---
+  // --- Gestión de ramas (variantes) y fases (Playbook / Animación) ---
+
+  setBranchIndex(index) {
+    if (index < 0 || index >= this.state.branches.length) return;
+    this.state.currentBranchIndex = index;
+    this.state.currentFrameIndex = 0;
+    this._syncActiveFrames();
+    this.state.selectedTokenId = null;
+    this.notify();
+  }
+
+  addBranch({ name, source = 'start' } = {}) {
+    this.pushSnapshot();
+    const rootFrame = this.state.branches[0]?.frames[0] || this.currentFrame;
+    const baseFrame = source === 'current' ? this.currentFrame : rootFrame;
+    const nextNum = this.state.branches.length + 1;
+    const branchName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 36) : `Rama ${nextNum}`;
+    const newBranch = {
+      id: uid('branch'),
+      name: branchName,
+      frames: [
+        {
+          id: uid('frame'),
+          name: 'Fase 1',
+          tokens: deepClone(baseFrame.tokens),
+          drawings: [],
+        },
+      ],
+    };
+    this.state.branches.push(newBranch);
+    this.state.currentBranchIndex = this.state.branches.length - 1;
+    this.state.currentFrameIndex = 0;
+    this._syncActiveFrames();
+    this.state.selectedTokenId = null;
+    this.notify();
+    return newBranch;
+  }
+
+  renameBranch(index, name) {
+    const branch = this.state.branches[index];
+    if (!branch || typeof name !== 'string' || !name.trim()) return false;
+    this.pushSnapshot();
+    branch.name = name.trim().slice(0, 36);
+    this.notify();
+    return true;
+  }
+
+  deleteCurrentBranch() {
+    if (this.state.branches.length <= 1) return false;
+    this.pushSnapshot();
+    this.state.branches.splice(this.state.currentBranchIndex, 1);
+    this.state.currentBranchIndex = Math.max(0, this.state.currentBranchIndex - 1);
+    this.state.currentFrameIndex = 0;
+    this._syncActiveFrames();
+    this.state.selectedTokenId = null;
+    this.notify();
+    return true;
+  }
 
   setFrameIndex(index) {
     if (index < 0 || index >= this.state.frames.length) return;
@@ -478,13 +615,16 @@ export class TacticalStore {
   }
 
   loadSequence(seq) {
-    if (!seq || !Array.isArray(seq.frames) || seq.frames.length === 0) return;
+    const branches = this._normalizeBranches(seq?.branches, seq?.frames);
+    if (!seq || !branches) return;
     this.pushSnapshot();
     this.state.title = seq.title || this.state.title;
     this.state.notes = seq.notes || '';
     this.state.viewMode = seq.viewMode === 'half' ? 'half' : 'full';
-    this.state.frames = deepClone(seq.frames);
+    this.state.branches = branches;
+    this.state.currentBranchIndex = 0;
     this.state.currentFrameIndex = 0;
+    this._syncActiveFrames();
     this.state.selectedTokenId = null;
     this.notify();
   }
@@ -492,12 +632,14 @@ export class TacticalStore {
   exportPlaybookJSON() {
     return JSON.stringify(
       {
-        schema: 'pizarra-futsal-40x20/v1',
+        schema: 'pizarra-futsal-40x20/v2',
         exportedAt: new Date().toISOString(),
         title: this.state.title,
         notes: this.state.notes,
         viewMode: this.state.viewMode,
         surface: this.state.surface,
+        currentBranchIndex: this.state.currentBranchIndex,
+        branches: this.state.branches,
         frames: this.state.frames,
       },
       null,
@@ -507,7 +649,8 @@ export class TacticalStore {
 
   importPlaybookJSON(jsonString) {
     const data = JSON.parse(jsonString);
-    if (!data || !Array.isArray(data.frames) || data.frames.length === 0) {
+    const branches = this._normalizeBranches(data?.branches, data?.frames);
+    if (!data || !branches) {
       throw new Error('Archivo JSON no válido: faltan las fases de la jugada.');
     }
     this.pushSnapshot();
@@ -517,8 +660,10 @@ export class TacticalStore {
       this.state.viewMode = data.viewMode;
     }
     if (data.surface) this.state.surface = data.surface;
-    this.state.frames = deepClone(data.frames);
+    this.state.branches = branches;
+    this.state.currentBranchIndex = 0;
     this.state.currentFrameIndex = 0;
+    this._syncActiveFrames();
     this.state.selectedTokenId = null;
     this.notify();
   }

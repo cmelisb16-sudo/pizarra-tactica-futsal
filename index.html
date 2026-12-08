@@ -336,44 +336,56 @@
       </aside>
     </main>
 
-    <!-- Barra inferior: Secuencia de fases y reproducción animada -->
+    <!-- Barra inferior: Ramas (variantes), secuencia de fases y reproducción animada -->
     <footer class="timeline-bar" role="contentinfo">
-      <div class="playback-controls">
-        <button id="play-pause-btn" class="icon-btn btn-primary" type="button" title="Reproducir secuencia (Espacio)" aria-label="Reproducir o pausar secuencia">
-          <svg id="play-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <polygon points="6 4 20 12 6 20 6 4" />
-          </svg>
-          <span id="play-label" class="hide-sm">Reproducir</span>
+      <div id="branch-bar" class="branch-bar hidden" role="region" aria-label="Ramas o variantes de la jugada">
+        <div id="branches-strip" class="branches-strip" role="tablist" aria-label="Selector de ramas"></div>
+        <button id="del-branch-btn" class="icon-btn btn-danger branch-del-btn" type="button" title="Eliminar la rama actual" aria-label="Eliminar rama actual">
+          ✕ Rama
         </button>
-
-        <button id="record-video-btn" class="icon-btn" type="button" title="Grabar jugada en vídeo para compartir o descargar" aria-label="Grabar vídeo de la jugada">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="2" y="6" width="14" height="12" rx="2" />
-            <polygon points="22 8 16 12 22 16 22 8" fill="currentColor" stroke="none" />
-          </svg>
-          <span id="record-video-label" class="hide-sm">Vídeo</span>
-        </button>
-
-        <select id="speed-select" class="surface-select hide-sm" style="height:30px;" aria-label="Velocidad de animación">
-          <option value="0.6">0.6×</option>
-          <option value="1" selected>1.0×</option>
-          <option value="1.5">1.5×</option>
-        </select>
       </div>
 
-      <div id="frames-strip" class="frames-strip" role="tablist" aria-label="Fases de la jugada"></div>
+      <div class="timeline-main">
+        <div class="playback-controls">
+          <button id="play-pause-btn" class="icon-btn btn-primary" type="button" title="Reproducir secuencia (Espacio)" aria-label="Reproducir o pausar secuencia">
+            <svg id="play-icon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
+            <span id="play-label" class="hide-sm">Reproducir</span>
+          </button>
 
-      <div class="frame-actions">
-        <button id="add-frame-btn" class="icon-btn" type="button" title="Añadir siguiente fase conservando la posición de los jugadores">
-          + Fase
-        </button>
-        <button id="dup-frame-btn" class="icon-btn hide-sm" type="button" title="Duplicar fase actual con sus trazos">
-          Duplicar
-        </button>
-        <button id="del-frame-btn" class="icon-btn btn-danger" type="button" title="Eliminar fase actual" aria-label="Eliminar fase">
-          <span class="hide-sm">Eliminar</span>
-          <span class="show-sm">✕</span>
-        </button>
+          <button id="record-video-btn" class="icon-btn" type="button" title="Grabar jugada en vídeo para compartir o descargar" aria-label="Grabar vídeo de la jugada">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="2" y="6" width="14" height="12" rx="2" />
+              <polygon points="22 8 16 12 22 16 22 8" fill="currentColor" stroke="none" />
+            </svg>
+            <span id="record-video-label" class="hide-sm">Vídeo</span>
+          </button>
+
+          <select id="speed-select" class="surface-select hide-sm" style="height:30px;" aria-label="Velocidad de animación">
+            <option value="0.6">0.6×</option>
+            <option value="1" selected>1.0×</option>
+            <option value="1.5">1.5×</option>
+          </select>
+        </div>
+
+        <div id="frames-strip" class="frames-strip" role="tablist" aria-label="Fases de la jugada"></div>
+
+        <div class="frame-actions">
+          <button id="add-frame-btn" class="icon-btn" type="button" title="Añadir siguiente fase conservando la posición de los jugadores">
+            + Fase
+          </button>
+          <button id="add-branch-btn" class="icon-btn branch-add-btn" type="button" title="Añadir variante o rama desde el inicio (Fase 1) o la fase actual">
+            + Rama
+          </button>
+          <button id="dup-frame-btn" class="icon-btn hide-sm" type="button" title="Duplicar fase actual con sus trazos">
+            Duplicar
+          </button>
+          <button id="del-frame-btn" class="icon-btn btn-danger" type="button" title="Eliminar fase actual" aria-label="Eliminar fase">
+            <span class="hide-sm">Eliminar</span>
+            <span class="show-sm">✕</span>
+          </button>
+        </div>
       </div>
     </footer>
   </div>
@@ -426,12 +438,40 @@
     </div>
   </div>
 
+  <!-- Modal para crear nueva rama o variante táctica -->
+  <div id="branch-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="branch-modal-title">
+    <div class="modal-card">
+      <h3 id="branch-modal-title" class="modal-title">Nueva rama o variante</h3>
+      <form id="branch-form">
+        <div class="form-field">
+          <label for="branch-name-input">Nombre de la variante</label>
+          <input id="branch-name-input" class="form-input" type="text" maxlength="36" placeholder="Ej. Rama 2 · Paralela" required />
+        </div>
+        <div class="form-field">
+          <label>Punto de partida (colocación de fichas limpia)</label>
+          <div class="segmented" style="width:100%;" role="group" aria-label="Punto de partida de la rama">
+            <button type="button" class="segmented-btn is-active" style="flex:1;" data-branch-source="start">Desde el inicio (Fase 1)</button>
+            <button type="button" class="segmented-btn" style="flex:1;" data-branch-source="current">Desde la fase actual</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="branch-cancel-btn" class="icon-btn">Cancelar</button>
+          <button type="submit" class="icon-btn btn-primary">Crear rama</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal de vista previa y compartición de vídeo grabado -->
   <div id="video-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="video-modal-title">
     <div class="modal-card modal-card-video">
       <h3 id="video-modal-title" class="modal-title">Vídeo de la jugada listo</h3>
       <video id="video-preview" class="video-preview" controls playsinline loop></video>
       <p id="video-meta" class="video-meta"></p>
+      <div class="form-field" style="margin-top:10px;margin-bottom:0;">
+        <label for="video-name-input">Nombre del vídeo / jugada</label>
+        <input id="video-name-input" class="form-input" type="text" maxlength="64" placeholder="Ej. Salida 3-1 variantes" />
+      </div>
       <div class="modal-actions">
         <button type="button" id="video-close-btn" class="icon-btn">Cerrar</button>
         <button type="button" id="video-download-btn" class="icon-btn">Descargar</button>

@@ -5,7 +5,7 @@ import { CoordinateSystem } from './core/coordinateSystem.js';
 import { TacticalStore } from './core/store.js';
 import { PlayAnimator } from './core/animator.js';
 import { BoardController } from './canvas/boardController.js';
-import { exportBoardPNG, downloadPlaybookJSON, recordPlayVideo, triggerDownload } from './utils/io.js';
+import { exportBoardPNG, downloadPlaybookJSON, recordPlayVideo, triggerDownload, slugifyTitle } from './utils/io.js';
 import { initPWA } from './pwa/registerSW.js';
 
 const TOOL_ICONS = {
@@ -30,6 +30,7 @@ class FutsalBoardApp {
     this.activeFormationId = null;
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
+    this.pendingBranchSource = 'start';
     this.toastTimer = null;
     this.isRecordingVideo = false;
     this.lastRecordedVideo = null;
@@ -133,8 +134,12 @@ class FutsalBoardApp {
       recordVideoBtn: document.getElementById('record-video-btn'),
       recordVideoLabel: document.getElementById('record-video-label'),
       speedSelect: document.getElementById('speed-select'),
+      branchBar: document.getElementById('branch-bar'),
+      branchesStrip: document.getElementById('branches-strip'),
+      delBranchBtn: document.getElementById('del-branch-btn'),
       framesStrip: document.getElementById('frames-strip'),
       addFrameBtn: document.getElementById('add-frame-btn'),
+      addBranchBtn: document.getElementById('add-branch-btn'),
       dupFrameBtn: document.getElementById('dup-frame-btn'),
       delFrameBtn: document.getElementById('del-frame-btn'),
       tokenModal: document.getElementById('token-modal'),
@@ -147,9 +152,15 @@ class FutsalBoardApp {
       textForm: document.getElementById('text-form'),
       textInput: document.getElementById('tactical-text-input'),
       textCancelBtn: document.getElementById('text-cancel-btn'),
+      branchModal: document.getElementById('branch-modal'),
+      branchForm: document.getElementById('branch-form'),
+      branchNameInput: document.getElementById('branch-name-input'),
+      branchSourceBtns: [...document.querySelectorAll('[data-branch-source]')],
+      branchCancelBtn: document.getElementById('branch-cancel-btn'),
       videoModal: document.getElementById('video-modal'),
       videoPreview: document.getElementById('video-preview'),
       videoMeta: document.getElementById('video-meta'),
+      videoNameInput: document.getElementById('video-name-input'),
       videoCloseBtn: document.getElementById('video-close-btn'),
       videoDownloadBtn: document.getElementById('video-download-btn'),
       videoShareBtn: document.getElementById('video-share-btn'),
@@ -542,6 +553,31 @@ class FutsalBoardApp {
       this.store.setFrameIndex(Number(chip.dataset.frameIndex));
     });
 
+    if (this.els.branchesStrip) {
+      this.els.branchesStrip.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-branch-index]');
+        if (!chip) return;
+        this.animator.stop();
+        this.store.setBranchIndex(Number(chip.dataset.branchIndex));
+      });
+    }
+
+    if (this.els.addBranchBtn) {
+      this.els.addBranchBtn.addEventListener('click', () => {
+        this.animator.stop();
+        this._openBranchModal();
+      });
+    }
+
+    if (this.els.delBranchBtn) {
+      this.els.delBranchBtn.addEventListener('click', () => {
+        this.animator.stop();
+        if (this.store.deleteCurrentBranch()) {
+          this._toast('Rama eliminada');
+        }
+      });
+    }
+
     this.els.addFrameBtn.addEventListener('click', () => {
       this.animator.stop();
       this.store.addFrame(false);
@@ -614,7 +650,43 @@ class FutsalBoardApp {
       this._closeModals();
     });
 
+    // Modal nueva rama / variante
+    if (this.els.branchCancelBtn) {
+      this.els.branchCancelBtn.addEventListener('click', () => this._closeModals());
+    }
+    if (this.els.branchModal) {
+      this.els.branchModal.addEventListener('click', (e) => {
+        if (e.target === this.els.branchModal) this._closeModals();
+      });
+    }
+    if (this.els.branchSourceBtns) {
+      this.els.branchSourceBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.pendingBranchSource = btn.dataset.branchSource === 'current' ? 'current' : 'start';
+          this.els.branchSourceBtns.forEach((b) => {
+            b.classList.toggle('is-active', b.dataset.branchSource === this.pendingBranchSource);
+          });
+        });
+      });
+    }
+    if (this.els.branchForm) {
+      this.els.branchForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = this.els.branchNameInput?.value.trim() || '';
+        const branch = this.store.addBranch({ name, source: this.pendingBranchSource });
+        const fromLabel = this.pendingBranchSource === 'current' ? 'la fase actual' : 'el inicio (Fase 1)';
+        this._closeModals();
+        this._toast(`${branch.name} creada desde ${fromLabel}: mueve fichas y añade fases`);
+      });
+    }
+
     // Modal de vídeo grabado y compartición
+    if (this.els.videoNameInput) {
+      this.els.videoNameInput.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val) this.store.setTitle(val);
+      });
+    }
     if (this.els.videoCloseBtn) {
       this.els.videoCloseBtn.addEventListener('click', () => this._closeVideoModal());
     }
@@ -625,23 +697,25 @@ class FutsalBoardApp {
     }
     if (this.els.videoDownloadBtn) {
       this.els.videoDownloadBtn.addEventListener('click', () => {
-        if (!this.lastRecordedVideo) return;
-        triggerDownload(this.lastRecordedVideo.url, this.lastRecordedVideo.filename);
-        this._toast(`Vídeo descargado (${this.lastRecordedVideo.ext.toUpperCase()})`);
+        const resolved = this._getResolvedVideoExport();
+        if (!resolved) return;
+        triggerDownload(resolved.url, resolved.filename);
+        this._toast(`Vídeo descargado: ${resolved.filename}`);
       });
     }
     if (this.els.videoShareBtn) {
       this.els.videoShareBtn.addEventListener('click', async () => {
-        const rec = this.lastRecordedVideo;
-        if (!rec) return;
-        if (rec.file && typeof navigator.share === 'function') {
+        const resolved = this._getResolvedVideoExport();
+        if (!resolved) return;
+        if (resolved.file && typeof navigator.share === 'function') {
           try {
+            const shareTitle = resolved.title || 'Jugada de Fútbol Sala';
             const shareData = {
-              title: this.store.state.title || 'Jugada de Fútbol Sala',
-              text: `${this.store.state.title || 'Jugada táctica'} — Pizarra Futsal 40×20m`,
-              files: [rec.file],
+              title: shareTitle,
+              text: `${shareTitle} — Pizarra Futsal 40×20m`,
+              files: [resolved.file],
             };
-            if (!navigator.canShare || navigator.canShare({ files: [rec.file] })) {
+            if (!navigator.canShare || navigator.canShare({ files: [resolved.file] })) {
               await navigator.share(shareData);
               this._toast('Vídeo compartido');
               return;
@@ -651,8 +725,8 @@ class FutsalBoardApp {
           }
         }
         // Fallback seguro si el navegador no soporta compartir archivos directamente
-        triggerDownload(rec.url, rec.filename);
-        this._toast('Vídeo descargado: ya puedes enviarlo por WhatsApp');
+        triggerDownload(resolved.url, resolved.filename);
+        this._toast(`Vídeo descargado (${resolved.filename}): ya puedes enviarlo por WhatsApp`);
       });
     }
   }
@@ -765,6 +839,30 @@ class FutsalBoardApp {
       btn.classList.toggle('is-active', Number(btn.dataset.stroke) === state.strokeWidth);
     });
 
+    // Barra de ramas (variantes) visible cuando hay 2 o más ramas
+    if (this.els.branchBar && this.els.branchesStrip) {
+      const branches = state.branches || [];
+      this.els.branchBar.classList.toggle('hidden', branches.length <= 1);
+      this.els.branchesStrip.innerHTML = branches
+        .map(
+          (b, i) => `
+        <button
+          class="branch-chip ${i === state.currentBranchIndex ? 'is-active' : ''}"
+          data-branch-index="${i}"
+          type="button"
+          role="tab"
+          aria-selected="${i === state.currentBranchIndex}"
+        >
+          <span>${b.name} (${b.frames.length})</span>
+        </button>
+      `
+        )
+        .join('');
+      if (this.els.delBranchBtn) {
+        this.els.delBranchBtn.disabled = branches.length <= 1;
+      }
+    }
+
     // Timeline de fases
     this.els.framesStrip.innerHTML = state.frames
       .map(
@@ -855,9 +953,25 @@ class FutsalBoardApp {
     this.els.textInput.focus();
   }
 
+  _openBranchModal() {
+    if (!this.els.branchModal || !this.els.branchNameInput) return;
+    this.pendingBranchSource = 'start';
+    if (this.els.branchSourceBtns) {
+      this.els.branchSourceBtns.forEach((b) => {
+        b.classList.toggle('is-active', b.dataset.branchSource === 'start');
+      });
+    }
+    const nextNum = (this.store.state.branches?.length || 1) + 1;
+    this.els.branchNameInput.value = `Rama ${nextNum}`;
+    this.els.branchModal.classList.remove('hidden');
+    this.els.branchNameInput.focus();
+    this.els.branchNameInput.select();
+  }
+
   async _handleRecordVideo() {
     if (this.isRecordingVideo) return;
-    if (this.store.state.frames.length < 2) {
+    const hasPlayable = (this.store.state.branches || []).some((b) => b.frames.length >= 2);
+    if (!hasPlayable && this.store.state.frames.length < 2) {
       this._toast('Añade al menos 2 fases (+ Fase) para grabar un vídeo de la jugada');
       return;
     }
@@ -907,7 +1021,11 @@ class FutsalBoardApp {
       const dims = this.coords.isVertical ? '720×1280 (Vertical)' : '1280×720 (HD)';
       const secs = (recorded.durationMs / 1000).toFixed(1);
       const sizeKb = Math.max(1, Math.round(recorded.blob.size / 1024));
-      this.els.videoMeta.textContent = `${recorded.ext.toUpperCase()} · ${dims} · ${secs}s · ${sizeKb} KB`;
+      const branchPart = recorded.branchCount > 1 ? ` · ${recorded.branchCount} ramas` : '';
+      this.els.videoMeta.textContent = `${recorded.ext.toUpperCase()} · ${dims}${branchPart} · ${secs}s · ${sizeKb} KB`;
+    }
+    if (this.els.videoNameInput) {
+      this.els.videoNameInput.value = this.store.state.title || '';
     }
     if (this.els.videoShareBtn) {
       const canNativeShare =
@@ -919,6 +1037,18 @@ class FutsalBoardApp {
     if (this.els.videoModal) {
       this.els.videoModal.classList.remove('hidden');
     }
+  }
+
+  _getResolvedVideoExport() {
+    const rec = this.lastRecordedVideo;
+    if (!rec) return null;
+    const rawName = (this.els.videoNameInput?.value || this.store.state.title || '').trim();
+    const filename = `${slugifyTitle(rawName, 'jugada-futsal')}.${rec.ext}`;
+    const file =
+      typeof File !== 'undefined'
+        ? new File([rec.blob], filename, { type: rec.mimeType })
+        : rec.file;
+    return { ...rec, title: rawName || 'Jugada de Fútbol Sala', filename, file };
   }
 
   _closeVideoModal() {
@@ -943,6 +1073,7 @@ class FutsalBoardApp {
   _closeModals() {
     this.els.tokenModal.classList.add('hidden');
     this.els.textModal.classList.add('hidden');
+    if (this.els.branchModal) this.els.branchModal.classList.add('hidden');
     this._closeVideoModal();
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;

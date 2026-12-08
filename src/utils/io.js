@@ -4,7 +4,7 @@ import { renderCourt } from '../canvas/courtRenderer.js';
 import { renderDrawings } from '../canvas/drawingRenderer.js';
 import { renderTokens } from '../canvas/tokenRenderer.js';
 
-function slugifyTitle(title, fallback = 'pizarra-futsal') {
+export function slugifyTitle(title, fallback = 'pizarra-futsal') {
   return (
     (title || fallback)
       .toLowerCase()
@@ -36,13 +36,23 @@ export function pickSupportedVideoMime() {
 }
 
 /**
- * Graba la animación completa de la jugada (todas las fases) en vídeo HD (1280×720 o 720×1280)
- * usando Canvas captureStream + MediaRecorder, listo para compartir por WhatsApp o descargar.
+ * Graba la animación completa de la jugada (todas las ramas con >=2 fases o la rama activa)
+ * en vídeo HD (1280×720 o 720×1280) usando Canvas captureStream + MediaRecorder.
  */
-export async function recordPlayVideo(store, isVertical = false, { onProgress } = {}) {
+export async function recordPlayVideo(store, isVertical = false, { onProgress, allBranches = true } = {}) {
   const state = store.state;
-  const frames = state.frames;
-  if (!frames || frames.length < 2) {
+  const activeBranch = store.currentBranch || { name: 'Rama 1', frames: state.frames || [] };
+  const allAnimBranches = Array.isArray(state.branches)
+    ? state.branches.filter((b) => Array.isArray(b.frames) && b.frames.length >= 2)
+    : [];
+  const sourceBranches =
+    allBranches && Array.isArray(state.branches) && state.branches.length > 1
+      ? allAnimBranches.length > 0
+        ? allAnimBranches
+        : [activeBranch]
+      : [activeBranch];
+
+  if (!sourceBranches.some((b) => Array.isArray(b.frames) && b.frames.length >= 2)) {
     throw new Error('Añade al menos 2 fases (+ Fase) para grabar un vídeo de la jugada.');
   }
   if (typeof MediaRecorder === 'undefined' || typeof HTMLCanvasElement === 'undefined') {
@@ -65,14 +75,56 @@ export async function recordPlayVideo(store, isVertical = false, { onProgress } 
   coords.update(width, height - headerH, 1, state.viewMode, isVertical ? 'vertical' : 'horizontal');
 
   const speed = state.playbackSpeed || 1;
-  const introMs = 550;
+  const multiBranch = sourceBranches.length > 1;
+  const cardMs = multiBranch ? 900 : 0;
+  const introMs = 500;
   const moveMs = 1500 / speed;
   const holdMs = 450 / speed;
-  const outroMs = 850;
-  const segments = frames.length - 1;
-  const totalDurationMs = introMs + segments * (moveMs + holdMs) + outroMs;
+  const outroMs = 750;
+  const viewLabel = state.viewMode === 'half' ? '20×20m' : '40×20m';
 
-  const renderSnapshot = (tokens, drawings, phaseLabel, ratio) => {
+  // Construir línea temporal secuencial por ramas con cortes limpios
+  let cursorMs = 0;
+  const timeline = sourceBranches.map((branch) => {
+    const segments = Math.max(1, branch.frames.length - 1);
+    const branchDur = cardMs + introMs + segments * (moveMs + holdMs) + outroMs;
+    const item = { branch, startMs: cursorMs, endMs: cursorMs + branchDur, segments };
+    cursorMs += branchDur;
+    return item;
+  });
+  const totalDurationMs = cursorMs;
+
+  const drawBranchTitleCard = (branchName) => {
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 16, 29, 0.72)';
+    ctx.fillRect(0, headerH, width, height - headerH);
+
+    const cardW = Math.min(width - 80, isVertical ? 520 : 620);
+    const cardH = 128;
+    const cardX = (width - cardW) / 2;
+    const cardY = headerH + (height - headerH - cardH) / 2;
+
+    ctx.fillStyle = '#0F172A';
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = `700 ${isVertical ? 14 : 15}px Inter, system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText((state.title || 'PIZARRA FUTSAL 40×20M').toUpperCase(), width / 2, cardY + 38, cardW - 48);
+
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = `800 ${isVertical ? 28 : 32}px Inter, system-ui, sans-serif`;
+    ctx.fillText(branchName, width / 2, cardY + 84, cardW - 48);
+    ctx.restore();
+  };
+
+  const renderSnapshot = (tokens, drawings, rightMeta, ratio, overlayBranchName = null) => {
     // Cabecera táctica
     ctx.fillStyle = '#0B1324';
     ctx.fillRect(0, 0, width, headerH);
@@ -88,16 +140,12 @@ export async function recordPlayVideo(store, isVertical = false, { onProgress } 
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const titleText = state.title || 'Pizarra Táctica Fútbol Sala 40×20m';
-    ctx.fillText(titleText, 24, headerH / 2 - 1, width - 210);
+    ctx.fillText(titleText, 24, headerH / 2 - 1, width - 250);
 
     ctx.fillStyle = '#94A3B8';
     ctx.font = `600 ${isVertical ? 14 : 15}px Inter, system-ui, sans-serif`;
     ctx.textAlign = 'right';
-    ctx.fillText(
-      `${phaseLabel}  ·  ${state.viewMode === 'half' ? '20×20m' : '40×20m'}`,
-      width - 24,
-      headerH / 2 - 1
-    );
+    ctx.fillText(rightMeta, width - 24, headerH / 2 - 1, 220);
     ctx.textAlign = 'left';
 
     ctx.save();
@@ -106,10 +154,52 @@ export async function recordPlayVideo(store, isVertical = false, { onProgress } 
     renderDrawings(ctx, coords, drawings);
     renderTokens(ctx, coords, tokens, { showLabels: state.showLabels });
     ctx.restore();
+
+    if (overlayBranchName) {
+      drawBranchTitleCard(overlayBranchName);
+    }
+  };
+
+  const renderAtTime = (elapsed, ratio) => {
+    const entry = timeline.find((item) => elapsed < item.endMs) || timeline[timeline.length - 1];
+    const { branch, segments } = entry;
+    const frames = branch.frames;
+    const localElapsed = Math.max(0, elapsed - entry.startMs);
+    const metaLabel = (phaseName) => (multiBranch ? `${branch.name} · ${phaseName}` : `${phaseName}  ·  ${viewLabel}`);
+
+    if (cardMs > 0 && localElapsed < cardMs) {
+      renderSnapshot(frames[0].tokens, [], metaLabel(frames[0].name), ratio, branch.name);
+      return;
+    }
+
+    const postCard = localElapsed - cardMs;
+    const bodyDuration = segments * (moveMs + holdMs);
+
+    if (postCard <= introMs) {
+      renderSnapshot(frames[0].tokens, frames[0].drawings, metaLabel(frames[0].name), ratio);
+    } else if (postCard < introMs + bodyDuration) {
+      const animElapsed = postCard - introMs;
+      const segLen = moveMs + holdMs;
+      const segIdx = Math.min(segments - 1, Math.floor(animElapsed / segLen));
+      const inSeg = animElapsed - segIdx * segLen;
+      const fromFrame = frames[segIdx];
+      const toFrame = frames[segIdx + 1];
+
+      if (inSeg < moveMs) {
+        const p = inSeg / moveMs;
+        const tokens = interpolateTokens(fromFrame.tokens, toFrame.tokens, p);
+        renderSnapshot(tokens, fromFrame.drawings, metaLabel(fromFrame.name), ratio);
+      } else {
+        renderSnapshot(toFrame.tokens, toFrame.drawings, metaLabel(toFrame.name), ratio);
+      }
+    } else {
+      const last = frames[frames.length - 1];
+      renderSnapshot(last.tokens, last.drawings, metaLabel(last.name), ratio);
+    }
   };
 
   // Pintar el primer fotograma antes de iniciar la captura para evitar fotograma negro
-  renderSnapshot(frames[0].tokens, frames[0].drawings, frames[0].name, 0);
+  renderAtTime(0, 0);
 
   const mimeType = pickSupportedVideoMime();
   const stream = offscreen.captureStream(30);
@@ -133,7 +223,16 @@ export async function recordPlayVideo(store, isVertical = false, { onProgress } 
       const filename = `${slugifyTitle(state.title, 'jugada-futsal')}.${ext}`;
       const file = typeof File !== 'undefined' ? new File([blob], filename, { type: finalMime }) : null;
       const url = URL.createObjectURL(blob);
-      resolve({ blob, url, file, filename, mimeType: finalMime, ext, durationMs: totalDurationMs });
+      resolve({
+        blob,
+        url,
+        file,
+        filename,
+        mimeType: finalMime,
+        ext,
+        durationMs: totalDurationMs,
+        branchCount: sourceBranches.length,
+      });
     };
   });
 
@@ -146,27 +245,7 @@ export async function recordPlayVideo(store, isVertical = false, { onProgress } 
       const ratio = Math.min(1, elapsed / totalDurationMs);
       if (onProgress) onProgress(ratio);
 
-      if (elapsed <= introMs) {
-        renderSnapshot(frames[0].tokens, frames[0].drawings, frames[0].name, ratio);
-      } else if (elapsed < totalDurationMs - outroMs) {
-        const animElapsed = elapsed - introMs;
-        const segLen = moveMs + holdMs;
-        const segIdx = Math.min(segments - 1, Math.floor(animElapsed / segLen));
-        const inSeg = animElapsed - segIdx * segLen;
-        const fromFrame = frames[segIdx];
-        const toFrame = frames[segIdx + 1];
-
-        if (inSeg < moveMs) {
-          const p = inSeg / moveMs;
-          const tokens = interpolateTokens(fromFrame.tokens, toFrame.tokens, p);
-          renderSnapshot(tokens, fromFrame.drawings, fromFrame.name, ratio);
-        } else {
-          renderSnapshot(toFrame.tokens, toFrame.drawings, toFrame.name, ratio);
-        }
-      } else {
-        const last = frames[frames.length - 1];
-        renderSnapshot(last.tokens, last.drawings, last.name, 1);
-      }
+      renderAtTime(elapsed, ratio);
 
       if (elapsed < totalDurationMs) {
         requestAnimationFrame(tick);
