@@ -1,4 +1,4 @@
-import { renderCourt } from './courtRenderer.js';
+import { renderCourt, ensureClubCrestLoaded } from './courtRenderer.js';
 import { renderDrawings, hitTestDrawing } from './drawingRenderer.js';
 import { renderTokens, hitTestToken } from './tokenRenderer.js';
 
@@ -30,6 +30,7 @@ export class BoardController {
 
     this._bindEvents();
     this._observeResize();
+    ensureClubCrestLoaded(() => this.render());
   }
 
   setAnimationFrame(frameData) {

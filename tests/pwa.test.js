@@ -33,6 +33,7 @@ test('sw.js precachea solo recursos existentes con rutas relativas', () => {
 
   const entries = [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   assert.ok(entries.length >= 10, 'Debe precachear los recursos clave del App Shell');
+  assert.ok(entries.includes('./icons/club-crest.png'), 'Debe precachear el escudo del club (./icons/club-crest.png)');
 
   for (const asset of entries) {
     assert.ok(asset.startsWith('./'), `Recurso precacheado debe ser relativo: ${asset}`);

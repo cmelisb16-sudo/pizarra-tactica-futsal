@@ -93,14 +93,22 @@ button:disabled {
 }
 
 .brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: linear-gradient(145deg, #1E6BB8, #0D3C70);
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  width: 34px;
+  height: 34px;
+  border-radius: 0;
+  background: transparent;
+  border: none;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+}
+
+.brand-crest {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
 }
 
 .brand-title {
@@ -1444,8 +1452,8 @@ button:disabled {
   }
 
   .brand-mark {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
   }
 
   .icon-btn {

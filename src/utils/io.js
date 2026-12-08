@@ -1,6 +1,6 @@
 import { CoordinateSystem } from '../core/coordinateSystem.js';
 import { interpolateTokens } from '../core/animator.js';
-import { renderCourt } from '../canvas/courtRenderer.js';
+import { renderCourt, ensureClubCrestLoaded, getClubCrestImage } from '../canvas/courtRenderer.js';
 import { renderDrawings } from '../canvas/drawingRenderer.js';
 import { renderTokens } from '../canvas/tokenRenderer.js';
 
@@ -125,28 +125,19 @@ export async function recordPlayVideo(store, isVertical = false, { onProgress, a
   };
 
   const renderSnapshot = (tokens, drawings, rightMeta, ratio, overlayBranchName = null) => {
-    // Cabecera táctica
-    ctx.fillStyle = '#0B1324';
-    ctx.fillRect(0, 0, width, headerH);
-
-    // Barra de progreso de la jugada en el borde inferior de la cabecera
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(0, headerH - 3, width, 3);
-    ctx.fillStyle = '#38BDF8';
-    ctx.fillRect(0, headerH - 3, Math.max(0, Math.min(1, ratio)) * width, 3);
-
-    ctx.fillStyle = '#F8FAFC';
-    ctx.font = `700 ${isVertical ? 19 : 22}px Inter, system-ui, sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
     const titleText = state.title || 'Pizarra Táctica Fútbol Sala 40×20m';
-    ctx.fillText(titleText, 24, headerH / 2 - 1, width - 250);
-
-    ctx.fillStyle = '#94A3B8';
-    ctx.font = `600 ${isVertical ? 14 : 15}px Inter, system-ui, sans-serif`;
-    ctx.textAlign = 'right';
-    ctx.fillText(rightMeta, width - 24, headerH / 2 - 1, 220);
-    ctx.textAlign = 'left';
+    _drawExportHeader(ctx, {
+      width,
+      headerH,
+      title: titleText,
+      rightMeta,
+      titleFontSize: isVertical ? 19 : 22,
+      metaFontSize: isVertical ? 14 : 15,
+      crestH: isVertical ? 34 : 38,
+      padX: 20,
+      metaReserve: 230,
+      progressRatio: ratio,
+    });
 
     ctx.save();
     ctx.translate(0, headerH);
@@ -159,6 +150,9 @@ export async function recordPlayVideo(store, isVertical = false, { onProgress, a
       drawBranchTitleCard(overlayBranchName);
     }
   };
+
+  // Asegurar que el escudo esté cargado antes de pintar el primer fotograma
+  await ensureClubCrestLoaded();
 
   const renderAtTime = (elapsed, ratio) => {
     const entry = timeline.find((item) => elapsed < item.endMs) || timeline[timeline.length - 1];
@@ -289,23 +283,19 @@ export function exportBoardPNG(store, isVertical = false) {
   offscreen.height = height;
   const ctx = offscreen.getContext('2d');
 
-  // Cabecera táctica
-  ctx.fillStyle = '#0B1324';
-  ctx.fillRect(0, 0, width, headerH);
-  ctx.fillStyle = '#38BDF8';
-  ctx.fillRect(0, headerH - 3, width, 3);
-
-  ctx.fillStyle = '#F8FAFC';
-  ctx.font = `700 ${isVertical ? 24 : 28}px Inter, system-ui, sans-serif`;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(state.title || 'Pizarra Táctica Fútbol Sala 40×20m', 32, headerH / 2);
-
-  ctx.fillStyle = '#94A3B8';
-  ctx.font = `600 ${isVertical ? 16 : 18}px Inter, system-ui, sans-serif`;
-  ctx.textAlign = 'right';
+  // Cabecera táctica con escudo del club
   const metaText = `${frame.name}  ·  ${state.viewMode === 'half' ? 'Media Pista 20×20m' : '40×20m'}`;
-  ctx.fillText(metaText, width - 32, headerH / 2);
-  ctx.textAlign = 'left';
+  _drawExportHeader(ctx, {
+    width,
+    headerH,
+    title: state.title || 'Pizarra Táctica Fútbol Sala 40×20m',
+    rightMeta: metaText,
+    titleFontSize: isVertical ? 24 : 28,
+    metaFontSize: isVertical ? 16 : 18,
+    crestH: isVertical ? 42 : 48,
+    padX: 28,
+    metaReserve: 290,
+  });
 
   // Renderizado limpio del tablero debajo de la cabecera
   ctx.save();
@@ -334,4 +324,53 @@ export function downloadPlaybookJSON(store) {
 
   triggerDownload(url, `${slugifyTitle(store.state.title, 'playbook-futsal')}.json`);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Dibuja la cabecera táctica compartida de exportaciones PNG y vídeo,
+ * integrando el escudo del club a la izquierda cuando está disponible.
+ */
+function _drawExportHeader(
+  ctx,
+  { width, headerH, title, rightMeta, titleFontSize, metaFontSize, crestH, padX, metaReserve, progressRatio = null }
+) {
+  ctx.save();
+  ctx.fillStyle = '#0B1324';
+  ctx.fillRect(0, 0, width, headerH);
+
+  if (progressRatio === null) {
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(0, headerH - 3, width, 3);
+  } else {
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(0, headerH - 3, width, 3);
+    ctx.fillStyle = '#38BDF8';
+    ctx.fillRect(0, headerH - 3, Math.max(0, Math.min(1, progressRatio)) * width, 3);
+  }
+
+  let titleX = padX;
+  const crest = getClubCrestImage();
+  if (crest) {
+    const aspect = crest.naturalWidth / crest.naturalHeight || 1;
+    const crestW = crestH * aspect;
+    const crestY = Math.round((headerH - 3 - crestH) / 2);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(crest, padX, crestY, crestW, crestH);
+    titleX = Math.round(padX + crestW + 14);
+  }
+
+  const centerY = Math.round((headerH - 3) / 2);
+  const titleMaxW = Math.max(120, width - titleX - padX - metaReserve);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = `700 ${titleFontSize}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, titleX, centerY, titleMaxW);
+
+  ctx.fillStyle = '#94A3B8';
+  ctx.font = `600 ${metaFontSize}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.fillText(rightMeta, width - padX, centerY, metaReserve - 10);
+  ctx.restore();
 }

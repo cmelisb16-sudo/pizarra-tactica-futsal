@@ -3,7 +3,7 @@
  * Diseñado para funcionar en pabellones sin cobertura ni Wi-Fi y bajo
  * cualquier subruta (incluido GitHub Pages /<repo>/).
  */
-const CACHE_NAME = 'pizarra-futsal-v1.7.0';
+const CACHE_NAME = 'pizarra-futsal-v1.8.0';
 
 const PRECACHE_ASSETS = [
   './',
@@ -24,6 +24,7 @@ const PRECACHE_ASSETS = [
   './src/canvas/tokenRenderer.js',
   './src/canvas/boardController.js',
   './src/utils/io.js',
+  './icons/club-crest.png',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',

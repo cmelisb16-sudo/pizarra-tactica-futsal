@@ -16,3 +16,6 @@ Thumbs.db
 npm-debug.log*
 .env
 .env.local
+
+# Archivo original del escudo sin recortar/optimizar
+CSDAO Escudo SIN FONDO.png

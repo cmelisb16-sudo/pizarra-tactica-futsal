@@ -1,11 +1,84 @@
 import { COURT_SPEC, COURT_SURFACES, TACTICAL_ZONES } from '../config/courtSpec.js';
 
+const CLUB_CREST_SRC = './icons/club-crest.png';
+const CREST_WATERMARK_ALPHA = Object.freeze({
+  blue: 0.26,
+  green: 0.25,
+  parquet: 0.22,
+});
+
+let crestImage = null;
+let crestLoadPromise = null;
+const crestLoadListeners = new Set();
+
+/**
+ * Precarga el escudo del club de forma segura (no-op en Node.js sin DOM).
+ * Notifica a los suscriptores cuando la imagen termina de cargar.
+ */
+export function ensureClubCrestLoaded(onLoad) {
+  if (typeof onLoad === 'function') {
+    if (crestImage && crestImage.complete && crestImage.naturalWidth > 0) {
+      onLoad(crestImage);
+    } else {
+      crestLoadListeners.add(onLoad);
+    }
+  }
+
+  if (typeof Image === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (crestImage && crestImage.complete && crestImage.naturalWidth > 0) {
+    return Promise.resolve(crestImage);
+  }
+  if (crestLoadPromise) {
+    return crestLoadPromise;
+  }
+
+  crestLoadPromise = new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      crestImage = img;
+      for (const listener of crestLoadListeners) {
+        try {
+          listener(img);
+        } catch {
+          // Ignorar errores de suscriptores tras carga del escudo
+        }
+      }
+      crestLoadListeners.clear();
+      resolve(img);
+    };
+    img.onerror = () => {
+      crestLoadPromise = null;
+      crestLoadListeners.clear();
+      resolve(null);
+    };
+    img.src = CLUB_CREST_SRC;
+  });
+
+  return crestLoadPromise;
+}
+
+/**
+ * Devuelve la instancia cargada del escudo del club si está lista para dibujar en Canvas.
+ */
+export function getClubCrestImage() {
+  if (crestImage && crestImage.complete && crestImage.naturalWidth > 0) {
+    return crestImage;
+  }
+  return null;
+}
+
 /**
  * Renderizador de pista reglamentaria de Fútbol Sala 40m × 20m (normativa FIFA / RFEF).
  * Soporta orientación horizontal (40x20) y vertical (20x40 atacando hacia arriba)
  * aplicando una rotación rígida exacta de -90° alineada al subpíxel con CoordinateSystem.
  */
-export function renderCourt(ctx, coords, { surface = 'blue', showZones = false } = {}) {
+export function renderCourt(ctx, coords, { surface = 'blue', showZones = false, showCrest = true } = {}) {
+  if (showCrest) {
+    ensureClubCrestLoaded();
+  }
   const palette = COURT_SURFACES[surface] || COURT_SURFACES.blue;
   const S = COURT_SPEC;
   const scale = coords.scale;
@@ -80,6 +153,12 @@ export function renderCourt(ctx, coords, { surface = 'blue', showZones = false }
   sheen.addColorStop(1, 'rgba(0, 0, 0, 0.08)');
   ctx.fillStyle = sheen;
   ctx.fillRect(pitchTL.x, pitchTL.y, pitchW, pitchH);
+
+  // Marca de agua corporativa del club en el círculo central (siempre derecha, bajo las líneas)
+  const crestImg = showCrest ? getClubCrestImage() : null;
+  if (crestImg) {
+    _drawCourtCrestWatermark(ctx, crestImg, center, m, surface, coords.isVertical);
+  }
 
   // Líneas divisorias de zonas tácticas dentro del clip de pista
   if (showZones) {
@@ -397,5 +476,23 @@ function _drawTacticalZoneLabels(ctx, coords, palette) {
     const pt = coords.worldToScreen(drawX, drawY);
     ctx.fillText(z.label, pt.x, pt.y);
   }
+  ctx.restore();
+}
+
+function _drawCourtCrestWatermark(ctx, img, center, m, surface, isVertical) {
+  const aspect = img.naturalWidth / img.naturalHeight || 1;
+  const targetH = m(4.85);
+  const targetW = targetH * aspect;
+  const alpha = CREST_WATERMARK_ALPHA[surface] ?? CREST_WATERMARK_ALPHA.blue;
+
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  if (isVertical) {
+    ctx.rotate(Math.PI / 2);
+  }
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, -targetW / 2, -targetH / 2, targetW, targetH);
   ctx.restore();
 }
