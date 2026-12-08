@@ -127,39 +127,39 @@ test('TacticalStore gestiona Undo/Redo, sistemas reflejados para el rival y fase
   store2.importPlaybookJSON(exported);
   assert.equal(store2.state.frames.length, 2);
 
-  // Ramas (variantes): crear rama desde inicio (Fase 1 limpia) y desde fase actual, cambiar, deshacer/rehacer y borrar
+  // Variantes: crear variante desde inicio (Fase 1 limpia) y desde fase actual, cambiar, deshacer/rehacer y borrar
   store.moveToken('h2', 22.5, 4.5, true);
   store.addDrawing({ type: 'run', color: '#38BDF8', width: 3, x1: 12, y1: 10, x2: 20, y2: 5 });
-  const branch2 = store.addBranch({ name: 'Rama 2 · Paralela', source: 'start' });
+  const branch2 = store.addBranch({ name: 'Variante 2 · Paralela', source: 'start' });
   assert.equal(store.state.branches.length, 2);
   assert.equal(store.state.currentBranchIndex, 1);
-  assert.equal(branch2.name, 'Rama 2 · Paralela');
-  assert.equal(store.currentFrame.drawings.length, 0, 'La nueva rama empieza limpia sin flechas previas');
+  assert.equal(branch2.name, 'Variante 2 · Paralela');
+  assert.equal(store.currentFrame.drawings.length, 0, 'La nueva variante empieza limpia sin flechas previas');
   assert.equal(store.state.frames.length, 1);
   const rootH2 = store.state.branches[0].frames[0].tokens.find((t) => t.id === 'h2');
   const b2H2 = store.currentFrame.tokens.find((t) => t.id === 'h2');
-  assert.equal(b2H2.x, rootH2.x, 'Rama desde inicio conserva colocación de Fase 1');
+  assert.equal(b2H2.x, rootH2.x, 'Variante desde inicio conserva colocación de Fase 1');
   store.addFrame(false);
   assert.equal(store.state.frames.length, 2);
 
-  // Rama 3 desde fase actual de Rama 2
+  // Variante 3 desde fase actual de Variante 2
   store.moveToken('h3', 31.0, 15.0, true);
-  store.addBranch({ name: 'Rama 3 · Actual', source: 'current' });
+  store.addBranch({ name: 'Variante 3 · Actual', source: 'current' });
   assert.equal(store.state.branches.length, 3);
   assert.equal(store.currentFrame.tokens.find((t) => t.id === 'h3').x, 31.0);
 
-  // Exportar/importar JSON con 3 ramas
+  // Exportar/importar JSON con 3 variantes
   const multiJson = store.exportPlaybookJSON();
   const storeMulti = new TacticalStore();
   storeMulti.importPlaybookJSON(multiJson);
   assert.equal(storeMulti.state.branches.length, 3);
-  assert.equal(storeMulti.state.branches[1].name, 'Rama 2 · Paralela');
+  assert.equal(storeMulti.state.branches[1].name, 'Variante 2 · Paralela');
 
   // Importar JSON legado (solo frames sin branches)
   const legacyJson = JSON.stringify({ title: 'Legada', frames: store.state.branches[0].frames });
   storeMulti.importPlaybookJSON(legacyJson);
   assert.equal(storeMulti.state.branches.length, 1);
-  assert.equal(storeMulti.state.branches[0].name, 'Rama 1');
+  assert.equal(storeMulti.state.branches[0].name, 'Variante 1');
 
   // Cambiar, eliminar rama y comprobar Undo/Redo
   assert.equal(store.deleteCurrentBranch(), true);

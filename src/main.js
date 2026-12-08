@@ -573,7 +573,7 @@ class FutsalBoardApp {
       this.els.delBranchBtn.addEventListener('click', () => {
         this.animator.stop();
         if (this.store.deleteCurrentBranch()) {
-          this._toast('Rama eliminada');
+          this._toast('Variante eliminada');
         }
       });
     }
@@ -962,7 +962,7 @@ class FutsalBoardApp {
       });
     }
     const nextNum = (this.store.state.branches?.length || 1) + 1;
-    this.els.branchNameInput.value = `Rama ${nextNum}`;
+    this.els.branchNameInput.value = `Variante ${nextNum}`;
     this.els.branchModal.classList.remove('hidden');
     this.els.branchNameInput.focus();
     this.els.branchNameInput.select();
@@ -1021,7 +1021,7 @@ class FutsalBoardApp {
       const dims = this.coords.isVertical ? '720×1280 (Vertical)' : '1280×720 (HD)';
       const secs = (recorded.durationMs / 1000).toFixed(1);
       const sizeKb = Math.max(1, Math.round(recorded.blob.size / 1024));
-      const branchPart = recorded.branchCount > 1 ? ` · ${recorded.branchCount} ramas` : '';
+      const branchPart = recorded.branchCount > 1 ? ` · ${recorded.branchCount} variantes` : '';
       this.els.videoMeta.textContent = `${recorded.ext.toUpperCase()} · ${dims}${branchPart} · ${secs}s · ${sizeKb} KB`;
     }
     if (this.els.videoNameInput) {

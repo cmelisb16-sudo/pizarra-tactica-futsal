@@ -41,7 +41,7 @@ export function pickSupportedVideoMime() {
  */
 export async function recordPlayVideo(store, isVertical = false, { onProgress, allBranches = true } = {}) {
   const state = store.state;
-  const activeBranch = store.currentBranch || { name: 'Rama 1', frames: state.frames || [] };
+  const activeBranch = store.currentBranch || { name: 'Variante 1', frames: state.frames || [] };
   const allAnimBranches = Array.isArray(state.branches)
     ? state.branches.filter((b) => Array.isArray(b.frames) && b.frames.length >= 2)
     : [];

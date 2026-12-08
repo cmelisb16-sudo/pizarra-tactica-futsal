@@ -52,7 +52,7 @@ export class TacticalStore {
       branches: [
         {
           id: uid('branch'),
-          name: 'Rama 1',
+          name: 'Variante 1',
           frames: initialFrames,
         },
       ],
@@ -65,18 +65,22 @@ export class TacticalStore {
     if (Array.isArray(rawBranches) && rawBranches.length > 0) {
       const valid = rawBranches
         .filter((b) => b && Array.isArray(b.frames) && b.frames.length > 0)
-        .map((b, idx) => ({
-          id: b.id || uid('branch'),
-          name: typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 36) : `Rama ${idx + 1}`,
-          frames: deepClone(b.frames),
-        }));
+        .map((b, idx) => {
+          const rawName =
+            typeof b.name === 'string' && b.name.trim() ? b.name.trim().slice(0, 36) : `Variante ${idx + 1}`;
+          return {
+            id: b.id || uid('branch'),
+            name: rawName.replace(/^Rama(\s+\d+)$/i, 'Variante$1'),
+            frames: deepClone(b.frames),
+          };
+        });
       if (valid.length > 0) return valid;
     }
     if (Array.isArray(fallbackFrames) && fallbackFrames.length > 0) {
       return [
         {
           id: uid('branch'),
-          name: 'Rama 1',
+          name: 'Variante 1',
           frames: deepClone(fallbackFrames),
         },
       ];
@@ -89,7 +93,7 @@ export class TacticalStore {
       this.state.branches = [
         {
           id: uid('branch'),
-          name: 'Rama 1',
+          name: 'Variante 1',
           frames: [
             {
               id: uid('frame'),
@@ -508,7 +512,7 @@ export class TacticalStore {
     this.state.branches = [
       {
         id: uid('branch'),
-        name: 'Rama 1',
+        name: 'Variante 1',
         frames: initialFrames,
       },
     ];
@@ -519,7 +523,7 @@ export class TacticalStore {
     this.notify();
   }
 
-  // --- Gestión de ramas (variantes) y fases (Playbook / Animación) ---
+  // --- Gestión de variantes y fases (Playbook / Animación) ---
 
   setBranchIndex(index) {
     if (index < 0 || index >= this.state.branches.length) return;
@@ -535,7 +539,7 @@ export class TacticalStore {
     const rootFrame = this.state.branches[0]?.frames[0] || this.currentFrame;
     const baseFrame = source === 'current' ? this.currentFrame : rootFrame;
     const nextNum = this.state.branches.length + 1;
-    const branchName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 36) : `Rama ${nextNum}`;
+    const branchName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 36) : `Variante ${nextNum}`;
     const newBranch = {
       id: uid('branch'),
       name: branchName,

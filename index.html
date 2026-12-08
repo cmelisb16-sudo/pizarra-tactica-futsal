@@ -336,12 +336,12 @@
       </aside>
     </main>
 
-    <!-- Barra inferior: Ramas (variantes), secuencia de fases y reproducción animada -->
+    <!-- Barra inferior: Variantes, secuencia de fases y reproducción animada -->
     <footer class="timeline-bar" role="contentinfo">
-      <div id="branch-bar" class="branch-bar hidden" role="region" aria-label="Ramas o variantes de la jugada">
-        <div id="branches-strip" class="branches-strip" role="tablist" aria-label="Selector de ramas"></div>
-        <button id="del-branch-btn" class="icon-btn btn-danger branch-del-btn" type="button" title="Eliminar la rama actual" aria-label="Eliminar rama actual">
-          ✕ Rama
+      <div id="branch-bar" class="branch-bar hidden" role="region" aria-label="Variantes de la jugada">
+        <div id="branches-strip" class="branches-strip" role="tablist" aria-label="Selector de variantes"></div>
+        <button id="del-branch-btn" class="icon-btn btn-danger branch-del-btn" type="button" title="Eliminar la variante actual" aria-label="Eliminar variante actual">
+          ✕ Variante
         </button>
       </div>
 
@@ -375,8 +375,8 @@
           <button id="add-frame-btn" class="icon-btn" type="button" title="Añadir siguiente fase conservando la posición de los jugadores">
             + Fase
           </button>
-          <button id="add-branch-btn" class="icon-btn branch-add-btn" type="button" title="Añadir variante o rama desde el inicio (Fase 1) o la fase actual">
-            + Rama
+          <button id="add-branch-btn" class="icon-btn branch-add-btn" type="button" title="Añadir variante desde el inicio (Fase 1) o la fase actual">
+            + Variante
           </button>
           <button id="dup-frame-btn" class="icon-btn hide-sm" type="button" title="Duplicar fase actual con sus trazos">
             Duplicar
@@ -438,25 +438,25 @@
     </div>
   </div>
 
-  <!-- Modal para crear nueva rama o variante táctica -->
+  <!-- Modal para crear nueva variante táctica -->
   <div id="branch-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="branch-modal-title">
     <div class="modal-card">
-      <h3 id="branch-modal-title" class="modal-title">Nueva rama o variante</h3>
+      <h3 id="branch-modal-title" class="modal-title">Nueva variante</h3>
       <form id="branch-form">
         <div class="form-field">
           <label for="branch-name-input">Nombre de la variante</label>
-          <input id="branch-name-input" class="form-input" type="text" maxlength="36" placeholder="Ej. Rama 2 · Paralela" required />
+          <input id="branch-name-input" class="form-input" type="text" maxlength="36" placeholder="Ej. Variante 2 · Paralela" required />
         </div>
         <div class="form-field">
           <label>Punto de partida (colocación de fichas limpia)</label>
-          <div class="segmented" style="width:100%;" role="group" aria-label="Punto de partida de la rama">
+          <div class="segmented" style="width:100%;" role="group" aria-label="Punto de partida de la variante">
             <button type="button" class="segmented-btn is-active" style="flex:1;" data-branch-source="start">Desde el inicio (Fase 1)</button>
             <button type="button" class="segmented-btn" style="flex:1;" data-branch-source="current">Desde la fase actual</button>
           </div>
         </div>
         <div class="modal-actions">
           <button type="button" id="branch-cancel-btn" class="icon-btn">Cancelar</button>
-          <button type="submit" class="icon-btn btn-primary">Crear rama</button>
+          <button type="submit" class="icon-btn btn-primary">Crear variante</button>
         </div>
       </form>
     </div>
