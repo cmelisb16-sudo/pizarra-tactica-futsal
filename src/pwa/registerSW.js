@@ -11,6 +11,16 @@ export function initPWA({ installBtn, onNotify } = {}) {
 
   // 1. Registro del Service Worker con ruta relativa compatible con GitHub Pages
   if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let hasReloadedForUpdate = false;
+
+    // Si ya había una versión anterior y entra una nueva, recargar automáticamente una sola vez
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || hasReloadedForUpdate) return;
+      hasReloadedForUpdate = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', async () => {
       try {
         const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
@@ -20,7 +30,8 @@ export function initPWA({ installBtn, onNotify } = {}) {
           if (!worker) return;
           worker.addEventListener('statechange', () => {
             if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-              notify('Nueva versión lista: recarga para actualizar la pizarra');
+              notify('Actualizando a la nueva versión...');
+              worker.postMessage({ type: 'SKIP_WAITING' });
             }
           });
         });

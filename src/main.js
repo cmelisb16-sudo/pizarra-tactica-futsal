@@ -25,6 +25,8 @@ class FutsalBoardApp {
     this.store = new TacticalStore();
     this.coords = new CoordinateSystem();
     this.targetTeam = 'home';
+    this.formationFilter = 'all';
+    this.activeFormationId = null;
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
     this.toastTimer = null;
@@ -109,11 +111,15 @@ class FutsalBoardApp {
       hudCoords: document.getElementById('hud-coords'),
       selectionBar: document.getElementById('selection-bar'),
       selectionLabel: document.getElementById('selection-label'),
+      selectionRotLeftBtn: document.getElementById('selection-rot-left-btn'),
+      selectionRotRightBtn: document.getElementById('selection-rot-right-btn'),
       selectionEditBtn: document.getElementById('selection-edit-btn'),
       selectionDeleteBtn: document.getElementById('selection-delete-btn'),
       teamHomeBtn: document.getElementById('team-home-btn'),
       teamAwayBtn: document.getElementById('team-away-btn'),
+      formationFilters: document.getElementById('formation-filters'),
       formationsContainer: document.getElementById('formations-container'),
+      formationTip: document.getElementById('formation-tip'),
       togglePjBtn: document.getElementById('toggle-pj-btn'),
       addPlayerBtn: document.getElementById('add-player-btn'),
       addConeBtn: document.getElementById('add-cone-btn'),
@@ -181,17 +187,8 @@ class FutsalBoardApp {
     `
     ).join('');
 
-    // 3. Sistemas de juego reglamentarios
-    this.els.formationsContainer.innerHTML = Object.values(FORMATIONS)
-      .map(
-        (f) => `
-      <button class="formation-btn" data-formation="${f.id}" type="button" title="${f.description}">
-        <span class="formation-name">${f.name}</span>
-        <span class="formation-sub">${f.description}</span>
-      </button>
-    `
-      )
-      .join('');
+    // 3. Sistemas de juego reglamentarios (filtrables por categoría)
+    this._renderFormations();
 
     // 4. Jugadas maestras precargadas
     this.els.playbookContainer.innerHTML = SAMPLE_PLAYS.map(
@@ -207,6 +204,28 @@ class FutsalBoardApp {
       </button>
     `
     ).join('');
+  }
+
+  _renderFormations() {
+    const list = Object.values(FORMATIONS).filter(
+      (f) => this.formationFilter === 'all' || f.category === this.formationFilter
+    );
+    this.els.formationsContainer.innerHTML = list
+      .map(
+        (f) => `
+      <button
+        class="formation-btn ${this.activeFormationId === f.id ? 'is-active' : ''}"
+        data-formation="${f.id}"
+        data-category="${f.category || 'attack'}"
+        type="button"
+        title="${f.description}"
+      >
+        <span class="formation-name">${f.name}</span>
+        <span class="formation-sub">${f.description}</span>
+      </button>
+    `
+      )
+      .join('');
   }
 
   _bindUIEvents() {
@@ -338,13 +357,35 @@ class FutsalBoardApp {
       this.els.teamHomeBtn.classList.remove('is-active');
     });
 
+    if (this.els.formationFilters) {
+      this.els.formationFilters.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-filter]');
+        if (!btn) return;
+        this.formationFilter = btn.dataset.filter;
+        this.els.formationFilters.querySelectorAll('[data-filter]').forEach((b) => {
+          const active = b.dataset.filter === this.formationFilter;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        this._renderFormations();
+      });
+    }
+
     this.els.formationsContainer.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-formation]');
       if (!btn) return;
+      const formation = FORMATIONS[btn.dataset.formation];
+      if (!formation) return;
       this.animator.stop();
-      this.store.applyFormation(btn.dataset.formation, this.targetTeam);
+      this.activeFormationId = formation.id;
+      this.store.applyFormation(formation.id, this.targetTeam);
+      this._renderFormations();
+      if (this.els.formationTip) {
+        this.els.formationTip.innerHTML = `<strong>${formation.name}</strong>${formation.tip || formation.description}`;
+        this.els.formationTip.classList.remove('hidden');
+      }
       const teamLabel = this.targetTeam === 'home' ? 'Local' : 'Rival';
-      this._toast(`Sistema ${FORMATIONS[btn.dataset.formation].name} aplicado (${teamLabel})`);
+      this._toast(`Sistema ${formation.name} aplicado (${teamLabel})`);
       if (window.innerWidth <= 1024) this._toggleDrawer(true);
     });
 
@@ -372,6 +413,20 @@ class FutsalBoardApp {
     });
 
     // Barra contextual flotante de ficha seleccionada (jugadores y conos)
+    if (this.els.selectionRotLeftBtn) {
+      this.els.selectionRotLeftBtn.addEventListener('click', () => {
+        if (this.store.state.selectedTokenId) {
+          this.store.rotateToken(this.store.state.selectedTokenId, -Math.PI / 4);
+        }
+      });
+    }
+    if (this.els.selectionRotRightBtn) {
+      this.els.selectionRotRightBtn.addEventListener('click', () => {
+        if (this.store.state.selectedTokenId) {
+          this.store.rotateToken(this.store.state.selectedTokenId, Math.PI / 4);
+        }
+      });
+    }
     if (this.els.selectionEditBtn) {
       this.els.selectionEditBtn.addEventListener('click', () => {
         const token = this.store.currentFrame.tokens.find((t) => t.id === this.store.state.selectedTokenId);
@@ -697,6 +752,8 @@ class FutsalBoardApp {
         this.els.selectionBar.classList.remove('hidden');
         const isPlayer = selected.team === 'home' || selected.team === 'away';
         this.els.selectionEditBtn.hidden = !isPlayer;
+        if (this.els.selectionRotLeftBtn) this.els.selectionRotLeftBtn.hidden = !isPlayer;
+        if (this.els.selectionRotRightBtn) this.els.selectionRotRightBtn.hidden = !isPlayer;
         if (isPlayer) {
           const teamName = selected.team === 'home' ? 'Local' : 'Rival';
           const rolePart = selected.role ? ` · ${selected.role}` : '';

@@ -35,6 +35,17 @@ export function renderTokens(
   }
 }
 
+function _getDefaultFacing(token) {
+  return token.team === 'away' ? Math.PI : 0;
+}
+
+function _getScreenFacingAngle(coords, token) {
+  const worldAngle = typeof token.facing === 'number' && Number.isFinite(token.facing)
+    ? token.facing
+    : _getDefaultFacing(token);
+  return coords.isVertical ? worldAngle - Math.PI / 2 : worldAngle;
+}
+
 function _drawPlayer(ctx, coords, token, { isDragging, isSelected, isHovered, showLabels }) {
   const pt = coords.worldToScreen(token.x, token.y);
   const baseR = Math.max(12, coords.metersToPx(COURT_SPEC.playerRadius));
@@ -73,6 +84,26 @@ function _drawPlayer(ctx, coords, token, { isDragging, isSelected, isHovered, sh
   // Paleta según equipo / rol
   const style = _getPlayerColors(token);
 
+  // Flecha direccional de ataque / mirada del jugador en el borde de la ficha
+  const screenAngle = _getScreenFacingAngle(coords, token);
+  const tipDist = r + Math.max(5.5, r * 0.42);
+  const baseDist = r - 1;
+  const spread = 0.42;
+  const cy = pt.y + liftY;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(pt.x + Math.cos(screenAngle) * tipDist, cy + Math.sin(screenAngle) * tipDist);
+  ctx.lineTo(pt.x + Math.cos(screenAngle + spread) * baseDist, cy + Math.sin(screenAngle + spread) * baseDist);
+  ctx.lineTo(pt.x + Math.cos(screenAngle - spread) * baseDist, cy + Math.sin(screenAngle - spread) * baseDist);
+  ctx.closePath();
+  ctx.fillStyle = style.arrow;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1.2, r * 0.09);
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+
   // Cuerpo de ficha con gradiente sutil 3D táctil
   const grad = ctx.createRadialGradient(
     pt.x - r * 0.3,
@@ -110,7 +141,7 @@ function _drawPlayer(ctx, coords, token, { isDragging, isSelected, isHovered, sh
     const textW = ctx.measureText(token.role).width;
     const pillW = textW + 8;
     const pillH = labelSize + 4;
-    const pillY = pt.y + liftY + r + pillH / 2 + 2;
+    const pillY = pt.y + liftY + r + pillH / 2 + 4;
 
     ctx.fillStyle = token.isFlyingGK ? 'rgba(132, 204, 22, 0.92)' : 'rgba(15, 23, 42, 0.82)';
     ctx.beginPath();
@@ -131,6 +162,7 @@ function _getPlayerColors(token) {
       fillBottom: '#84CC16',
       border: '#0F172A',
       text: '#0F172A',
+      arrow: '#BEF264',
     };
   }
   if (token.team === 'home') {
@@ -140,6 +172,7 @@ function _getPlayerColors(token) {
         fillBottom: '#CA8A04',
         border: '#FFFFFF',
         text: '#0F172A',
+        arrow: '#FEF08A',
       };
     }
     return {
@@ -147,6 +180,7 @@ function _getPlayerColors(token) {
       fillBottom: '#0284C7',
       border: '#F8FAFC',
       text: '#FFFFFF',
+      arrow: '#F8FAFC',
     };
   }
   // Equipo rival
@@ -156,6 +190,7 @@ function _getPlayerColors(token) {
       fillBottom: '#059669',
       border: '#FFFFFF',
       text: '#052E16',
+      arrow: '#A7F3D0',
     };
   }
   return {
@@ -163,6 +198,7 @@ function _getPlayerColors(token) {
     fillBottom: '#BE123C',
     border: '#F8FAFC',
     text: '#FFFFFF',
+    arrow: '#F8FAFC',
   };
 }
 

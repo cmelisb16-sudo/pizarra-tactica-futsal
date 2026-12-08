@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { COURT_SPEC } from '../src/config/courtSpec.js';
+import { FORMATIONS, SAMPLE_PLAYS } from '../src/config/formations.js';
 import { CoordinateSystem } from '../src/core/coordinateSystem.js';
 import { TacticalStore } from '../src/core/store.js';
 import { interpolateTokens } from '../src/core/animator.js';
@@ -81,10 +82,19 @@ test('TacticalStore gestiona Undo/Redo, sistemas reflejados para el rival y fase
   store.redo();
   assert.equal(store.currentFrame.drawings.length, 1);
 
-  // Aplicar formación 3-1 al equipo rival (espejado sobre 40m)
+  // Aplicar formación 3-1 al equipo rival (espejado sobre 40m, pívot mirando a sus compañeros -> facing 0)
   store.applyFormation('3-1', 'away');
   const awayGK = store.currentFrame.tokens.find((t) => t.id === 'a1');
+  const awayPivot = store.currentFrame.tokens.find((t) => t.id === 'a5');
   assert.ok(awayGK.x > 35, 'El portero rival debe situarse en la portería derecha (x > 35m)');
+  assert.ok(Math.abs(awayGK.facing - Math.PI) < 1e-4, 'Portero rival mira hacia la portería local (PI)');
+  assert.ok(Math.abs(awayPivot.facing - 0) < 1e-4, 'Pívot rival en 3-1 mira hacia sus compañeros (0)');
+
+  // Girar orientación de mirada de un jugador
+  assert.equal(store.rotateToken('h2', Math.PI / 4), true);
+  const rotatedCie = store.currentFrame.tokens.find((t) => t.id === 'h2');
+  assert.ok(Math.abs(rotatedCie.facing - Math.PI / 4) < 1e-3);
+  assert.equal(store.rotateToken('ball', Math.PI / 4), false);
 
   // Alternar Portero-Jugador 5v4
   store.toggleFlyingGK('home');
@@ -152,4 +162,17 @@ test('hitTestToken y hitTestDrawing detectan fichas y trazos en metros', () => {
   assert.equal(hitTestDrawing({ x: 15, y: 10.2 }, drawings)?.id, 'd1');
   assert.equal(hitTestDrawing({ x: 27, y: 8 }, drawings)?.id, 'd2');
   assert.equal(hitTestDrawing({ x: 2, y: 2 }, drawings), null);
+});
+
+test('FORMATIONS y SAMPLE_PLAYS contienen catálogo amplio y coordenadas válidas', () => {
+  const formations = Object.values(FORMATIONS);
+  assert.ok(formations.length >= 16, 'Debe incluir al menos 16 sistemas de juego');
+  for (const f of formations) {
+    assert.ok(['attack', 'defense', 'special'].includes(f.category), `Categoría válida en ${f.id}`);
+    assert.equal(f.positions.length, 5, `${f.id} debe definir 5 jugadores`);
+    for (const p of f.positions) {
+      assert.ok(p.x >= 0 && p.x <= 40 && p.y >= 0 && p.y <= 20, `Posición dentro de 40x20m en ${f.id}`);
+    }
+  }
+  assert.ok(SAMPLE_PLAYS.length >= 8, 'Debe incluir al menos 8 jugadas maestras');
 });

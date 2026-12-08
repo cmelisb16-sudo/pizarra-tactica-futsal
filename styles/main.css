@@ -532,6 +532,37 @@ button:disabled {
   color: var(--text-secondary);
 }
 
+.formation-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.formation-filter-btn {
+  padding: 5px 4px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  transition: all var(--ease-fast);
+}
+
+.formation-filter-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.formation-filter-btn.is-active {
+  background: var(--accent-primary-soft);
+  border-color: rgba(56, 189, 248, 0.5);
+  color: var(--accent-primary);
+}
+
 .formation-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -544,7 +575,46 @@ button:disabled {
   border-radius: 7px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--border-strong);
   transition: all var(--ease-fast);
+}
+
+.formation-btn[data-category="attack"] {
+  border-left-color: var(--accent-home);
+}
+
+.formation-btn[data-category="defense"] {
+  border-left-color: var(--accent-away);
+}
+
+.formation-btn[data-category="special"] {
+  border-left-color: var(--accent-amber);
+}
+
+.formation-btn.is-active {
+  background: var(--accent-primary-soft);
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.formation-tip {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.formation-tip.hidden {
+  display: none;
+}
+
+.formation-tip strong {
+  display: block;
+  color: var(--accent-primary);
+  margin-bottom: 2px;
 }
 
 .formation-btn:hover {

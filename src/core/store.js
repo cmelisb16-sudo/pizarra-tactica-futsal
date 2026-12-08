@@ -287,6 +287,18 @@ export class TacticalStore {
     this.notify();
   }
 
+  rotateToken(tokenId, deltaRadians) {
+    const token = this.currentFrame.tokens.find((t) => t.id === tokenId);
+    if (!token || token.team === 'ball' || token.team === 'cone') return false;
+    this.pushSnapshot();
+    const base = typeof token.facing === 'number' ? token.facing : (token.team === 'away' ? Math.PI : 0);
+    let next = (base + deltaRadians) % (Math.PI * 2);
+    if (next < 0) next += Math.PI * 2;
+    token.facing = Number(next.toFixed(4));
+    this.notify();
+    return true;
+  }
+
   addPlayer(team = 'home') {
     this.pushSnapshot();
     const teamKey = team === 'away' ? 'away' : 'home';
@@ -362,6 +374,11 @@ export class TacticalStore {
       token.role = pos.role;
       token.isGK = pos.isGK;
       token.isFlyingGK = pos.isFlyingGK;
+      const localFacing = typeof pos.facing === 'number' ? pos.facing : 0;
+      token.facing =
+        team === 'home'
+          ? localFacing
+          : Number((((Math.PI - localFacing) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2));
     });
 
     if (formation.ball && team === 'home') {
@@ -372,8 +389,8 @@ export class TacticalStore {
       }
     }
 
-    if (formationId === '5v4' || formationId === 'corner' || formationId === 'kickin') {
-      if (team === 'home') this.state.viewMode = 'half';
+    if (formation.viewMode && team === 'home') {
+      this.state.viewMode = formation.viewMode;
     }
 
     this.notify();

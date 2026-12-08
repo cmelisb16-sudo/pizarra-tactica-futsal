@@ -7,6 +7,11 @@ function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
+function lerpAngle(a, b, t) {
+  let diff = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  return a + diff * t;
+}
+
 export function interpolateTokens(fromTokens, toTokens, progress) {
   const eased = easeInOutCubic(Math.max(0, Math.min(1, progress)));
   const targetMap = new Map(toTokens.map((t) => [t.id, t]));
@@ -14,10 +19,14 @@ export function interpolateTokens(fromTokens, toTokens, progress) {
   return fromTokens.map((token) => {
     const dest = targetMap.get(token.id);
     if (!dest) return token;
+    const defaultAngle = token.team === 'away' ? Math.PI : 0;
+    const a0 = typeof token.facing === 'number' ? token.facing : defaultAngle;
+    const a1 = typeof dest.facing === 'number' ? dest.facing : defaultAngle;
     return {
       ...token,
       x: token.x + (dest.x - token.x) * eased,
       y: token.y + (dest.y - token.y) * eased,
+      facing: typeof token.facing === 'number' || typeof dest.facing === 'number' ? lerpAngle(a0, a1, eased) : undefined,
       isGK: eased > 0.5 ? dest.isGK : token.isGK,
       isFlyingGK: eased > 0.5 ? dest.isFlyingGK : token.isFlyingGK,
       role: eased > 0.5 ? dest.role : token.role,
