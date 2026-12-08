@@ -1,4 +1,6 @@
 import { TACTICAL_COLORS } from '../config/courtSpec.js';
+import { FORMATIONS, SAMPLE_PLAYS } from '../config/formations.js';
+import { getFormationDemo } from '../config/formationDemos.js';
 
 export const SHARE_HASH_PREFIX = 'jugada=';
 
@@ -175,7 +177,10 @@ export function packPlayData(play) {
         const x = clampX(tok?.x);
         const y = clampY(tok?.y);
         if (typeof tok?.facing === 'number' && Number.isFinite(tok.facing)) {
-          return [metaIdx, x, y, r2(tok.facing)];
+          const defaultFacing = tok.team === 'away' ? Math.PI : 0;
+          if (Math.abs(tok.facing - defaultFacing) >= 0.02) {
+            return [metaIdx, x, y, r2(tok.facing)];
+          }
         }
         return [metaIdx, x, y];
       });
@@ -337,8 +342,16 @@ async function runByteStreamTransform(bytes, stream) {
 
 /**
  * Codifica y comprime (deflate-raw + base64url) una jugada para incrustarla en un enlace URL.
+ * Si corresponde sin cambios a una jugada o sistema oficial del catálogo, genera un enlace ultracorto.
  */
 export async function encodePlayToShareToken(play, { useCompression = true } = {}) {
+  if (play?.catalogPlayId && SAMPLE_PLAYS.some((p) => p.id === play.catalogPlayId)) {
+    return `p.${play.catalogPlayId}`;
+  }
+  if (play?.catalogSystemId && FORMATIONS[play.catalogSystemId]) {
+    const teamCode = play.catalogTeam === 'away' ? 'a' : 'h';
+    return `s.${play.catalogSystemId}.${teamCode}`;
+  }
   const packed = packPlayData(play);
   const rawBytes = new TextEncoder().encode(JSON.stringify(packed));
   if (useCompression && typeof CompressionStream === 'function') {
@@ -349,7 +362,7 @@ export async function encodePlayToShareToken(play, { useCompression = true } = {
 }
 
 /**
- * Decodifica un token de enlace compartido (`z1.*` o `j1.*`). Devuelve `null` si está corrupto.
+ * Decodifica un token de enlace compartido (`p.*`, `s.*`, `z1.*` o `j1.*`). Devuelve `null` si está corrupto.
  */
 export async function decodePlayFromShareToken(token) {
   if (typeof token !== 'string' || !token.includes('.')) return null;
@@ -358,6 +371,51 @@ export async function decodePlayFromShareToken(token) {
     const dotIdx = trimmed.indexOf('.');
     const prefix = trimmed.slice(0, dotIdx);
     const payload = trimmed.slice(dotIdx + 1);
+
+    if (prefix === 'p') {
+      const sample = SAMPLE_PLAYS.find((p) => p.id === payload);
+      if (!sample) return null;
+      const branches =
+        Array.isArray(sample.branches) && sample.branches.length > 0
+          ? JSON.parse(JSON.stringify(sample.branches))
+          : [{ id: 'sh_b_0', name: 'Fase inicial', frames: JSON.parse(JSON.stringify(sample.frames || [])) }];
+      return {
+        title: sample.title,
+        notes: sample.notes || '',
+        viewMode: sample.viewMode === 'half' ? 'half' : 'full',
+        surface: 'blue',
+        kind: 'play',
+        category: 'attack',
+        branches,
+        frames: branches[0].frames,
+      };
+    }
+
+    if (prefix === 's') {
+      const lastDot = payload.lastIndexOf('.');
+      const sysId = lastDot > 0 ? payload.slice(0, lastDot) : payload;
+      const teamCode = lastDot > 0 ? payload.slice(lastDot + 1) : 'h';
+      const formation = FORMATIONS[sysId];
+      if (!formation) return null;
+      const team = teamCode === 'a' ? 'away' : 'home';
+      const demo = getFormationDemo(sysId, team);
+      if (!demo) return null;
+      const branches =
+        Array.isArray(demo.branches) && demo.branches.length > 0
+          ? JSON.parse(JSON.stringify(demo.branches))
+          : [{ id: 'sh_b_0', name: 'Fase inicial', frames: JSON.parse(JSON.stringify(demo.frames || [])) }];
+      return {
+        title: demo.title || formation.name,
+        notes: demo.notes || formation.tip || formation.description || '',
+        viewMode: demo.viewMode === 'half' ? 'half' : 'full',
+        surface: 'blue',
+        kind: 'system',
+        category: formation.category || 'attack',
+        branches,
+        frames: branches[0].frames,
+      };
+    }
+
     const rawBytes = base64UrlToBytes(payload);
 
     let jsonBytes;
@@ -414,10 +472,78 @@ export async function buildShareUrl(play, baseUrl) {
 /**
  * Construye el enlace directo a WhatsApp (`wa.me`) con mensaje descriptivo en español.
  */
-export function buildWhatsAppShareUrl({ title, url, branchCount = 1, frameCount = 1, kind = 'play' }) {
-  const kindWord = kind === 'system' ? 'sistema de juego' : 'jugada';
-  const branchText = branchCount > 1 ? ` (${branchCount} variantes)` : frameCount > 1 ? ` (${frameCount} fases)` : '';
+export function buildWhatsAppShareUrl({
+  title,
+  url,
+  branchCount = 1,
+  frameCount = 1,
+  kind = 'play',
+  hasInitialBase = false,
+}) {
+  const isSystem = kind === 'system';
+  const intro = isSystem ? 'Te comparto este sistema de juego:' : 'Te comparto esta jugada:';
+  const openLine = isSystem
+    ? 'Ábrelo directamente en Pizarra Futsal Altius:'
+    : 'Ábrela directamente en Pizarra Futsal Altius:';
+
+  let detail = '';
+  if (branchCount > 1 && hasInitialBase) {
+    const vCount = branchCount - 1;
+    detail = ` (Fase inicial + ${vCount} ${vCount === 1 ? 'variante' : 'variantes'})`;
+  } else if (branchCount > 1) {
+    detail = ` (${branchCount} variantes)`;
+  } else if (frameCount > 1) {
+    detail = ` (${frameCount} fases)`;
+  }
+
   const cleanTitle = (title || 'Pizarra Fútbol Sala').trim();
-  const message = `📋 Te comparto este ${kindWord}: *${cleanTitle}*${branchText}\n\nÁbrelo directamente en la Pizarra Futsal 40×20m:\n${url}`;
+  const message = `📋 ${intro} *${cleanTitle}*${detail}\n\n${openLine}\n${url}`;
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+const shortUrlCache = new Map();
+
+/**
+ * Acorta enlaces largos HTTPS mediante spoo.me (CORS abierto y conservación de #fragmento),
+ * devolviendo silenciosamente la URL original si no hay conexión o la API falla.
+ */
+export async function shortenShareUrl(longUrl, { fetchImpl = globalThis.fetch, timeoutMs = 4500 } = {}) {
+  if (typeof longUrl !== 'string' || !longUrl.startsWith('https://') || longUrl.length <= 140) {
+    return { url: longUrl, shortened: false };
+  }
+  if (shortUrlCache.has(longUrl)) {
+    return { url: shortUrlCache.get(longUrl), shortened: true };
+  }
+  if (typeof fetchImpl !== 'function') {
+    return { url: longUrl, shortened: false };
+  }
+
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetchImpl('https://spoo.me/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Accept: 'application/json',
+      },
+      body: `url=${encodeURIComponent(longUrl)}`,
+      ...(controller ? { signal: controller.signal } : {}),
+    });
+    if (!res || !res.ok) {
+      return { url: longUrl, shortened: false };
+    }
+    const data = await res.json();
+    const rawShort = typeof data?.short_url === 'string' ? data.short_url.trim() : '';
+    if (!/^https?:\/\/spoo\.me\/[A-Za-z0-9_-]+$/i.test(rawShort)) {
+      return { url: longUrl, shortened: false };
+    }
+    const shortHttps = rawShort.replace(/^http:/i, 'https:');
+    shortUrlCache.set(longUrl, shortHttps);
+    return { url: shortHttps, shortened: true };
+  } catch {
+    return { url: longUrl, shortened: false };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

@@ -11,6 +11,7 @@ import {
   buildWhatsAppShareUrl,
   decodePlayFromShareToken,
   extractShareTokenFromHash,
+  shortenShareUrl,
 } from './utils/shareLink.js';
 import { initPWA } from './pwa/registerSW.js';
 
@@ -51,6 +52,8 @@ class FutsalBoardApp {
     this.pendingSystemCategory = 'attack';
     this.pendingSharePayload = null;
     this.activeShareInfo = null;
+    this.activeCatalogShare = null;
+    this.activeCatalogSnapshot = null;
     this.sharedPlayCategory = 'attack';
     this.toastTimer = null;
     this.isRecordingVideo = false;
@@ -357,6 +360,12 @@ class FutsalBoardApp {
     this.animator.stop();
     this.activeFormationId = formationId;
     this.store.loadSequence(demo);
+    if (!formation.isCustom) {
+      this._rememberCatalogShare({ catalogSystemId: formationId, catalogTeam: this.targetTeam, kind: 'system' });
+    } else {
+      this.activeCatalogShare = null;
+      this.activeCatalogSnapshot = null;
+    }
     this._renderFormations();
     this._showFormationTip(formation);
     this._toast(`Reproduciendo dinámica: ${formation.name}`);
@@ -703,6 +712,7 @@ class FutsalBoardApp {
       if (!card) return;
       this.animator.stop();
       this.store.loadSamplePlay(card.dataset.play);
+      this._rememberCatalogShare({ catalogPlayId: card.dataset.play, kind: 'play' });
       this._toast(`Jugada cargada: ${this.store.state.title}`);
       if (window.innerWidth <= 1024) this._toggleDrawer(true);
     });
@@ -998,12 +1008,14 @@ class FutsalBoardApp {
         const p = this.pendingSharePayload;
         const branchCount = p.branches?.length || 1;
         const frameCount = p.branches?.reduce((acc, b) => acc + (b.frames?.length || 0), 0) || 1;
+        const hasInitialBase = p.branches?.[0]?.name === 'Fase inicial';
         const waUrl = buildWhatsAppShareUrl({
           title: p.title,
           url: this.activeShareInfo.url,
           branchCount,
           frameCount,
           kind: p.kind,
+          hasInitialBase,
         });
         window.open(waUrl, '_blank', 'noopener');
       });
@@ -1011,10 +1023,11 @@ class FutsalBoardApp {
     if (this.els.shareNativeBtn) {
       this.els.shareNativeBtn.addEventListener('click', async () => {
         if (!this.activeShareInfo?.url || !this.pendingSharePayload || typeof navigator.share !== 'function') return;
+        const isSys = this.pendingSharePayload.kind === 'system';
         try {
           await navigator.share({
-            title: this.pendingSharePayload.title || 'Pizarra Futsal 40×20m',
-            text: `Te comparto "${this.pendingSharePayload.title || 'esta jugada'}" en Pizarra Futsal 40×20m:`,
+            title: this.pendingSharePayload.title || 'Pizarra Futsal Altius',
+            text: `Te comparto ${isSys ? 'este sistema de juego' : 'esta jugada'}: "${this.pendingSharePayload.title || 'Pizarra Futsal Altius'}"`,
             url: this.activeShareInfo.url,
           });
           this._toast('Enlace compartido');
@@ -1340,11 +1353,30 @@ class FutsalBoardApp {
     this.els.systemNameInput.select();
   }
 
+  _getBoardShareSnapshot() {
+    const s = this.store.state;
+    return JSON.stringify({
+      title: s.title,
+      notes: s.notes,
+      viewMode: s.viewMode,
+      surface: s.surface,
+      branches: s.branches,
+    });
+  }
+
+  _rememberCatalogShare(ref) {
+    this.activeCatalogShare = ref;
+    this.activeCatalogSnapshot = this._getBoardShareSnapshot();
+  }
+
   _buildSharePayloadFromCurrentBoard() {
     const s = this.store.state;
+    const isUnmodifiedCatalog =
+      this.activeCatalogShare && this._getBoardShareSnapshot() === this.activeCatalogSnapshot;
     return {
       isFromBoard: true,
-      kind: 'play',
+      kind: isUnmodifiedCatalog && this.activeCatalogShare.kind === 'system' ? 'system' : 'play',
+      ...(isUnmodifiedCatalog ? this.activeCatalogShare : {}),
       title: s.title,
       notes: s.notes,
       viewMode: s.viewMode,
@@ -1365,6 +1397,7 @@ class FutsalBoardApp {
     return {
       isFromBoard: false,
       kind: 'play',
+      ...(!isCustom ? { catalogPlayId: playId } : {}),
       title: play.title,
       notes: play.notes || '',
       viewMode: play.viewMode || 'full',
@@ -1389,6 +1422,7 @@ class FutsalBoardApp {
       return {
         isFromBoard: false,
         kind: 'system',
+        ...(!formation.isCustom ? { catalogSystemId: systemId, catalogTeam: this.targetTeam } : {}),
         category: formation.category || 'attack',
         title: demo.title || formation.name,
         notes: demo.notes || formation.tip || formation.description || '',
@@ -1450,8 +1484,30 @@ class FutsalBoardApp {
       if (this.els.shareUrlInput) {
         this.els.shareUrlInput.value = info.url;
       }
-      if (this.els.shareLengthNote) {
-        this.els.shareLengthNote.classList.toggle('hidden', !info.isLong);
+
+      if (info.url.startsWith('https://') && info.url.length > 140) {
+        if (this.els.shareLengthNote) {
+          this.els.shareLengthNote.textContent = 'Acortando enlace para WhatsApp...';
+          this.els.shareLengthNote.classList.remove('hidden');
+        }
+        const shortened = await shortenShareUrl(info.url);
+        if (this.pendingSharePayload !== payload) return;
+        if (shortened.shortened) {
+          this.activeShareInfo = { ...info, url: shortened.url, longUrl: info.url, shortened: true };
+          if (this.els.shareUrlInput) {
+            this.els.shareUrlInput.value = shortened.url;
+          }
+          if (this.els.shareLengthNote) {
+            this.els.shareLengthNote.textContent = `Enlace abreviado listo para WhatsApp (${shortened.url.length} caracteres).`;
+            this.els.shareLengthNote.classList.remove('hidden');
+          }
+        } else if (this.els.shareLengthNote) {
+          this.els.shareLengthNote.textContent =
+            'Enlace extenso: si WhatsApp lo recorta en algún móvil, usa «Compartir vídeo» o el botón «JSON».';
+          this.els.shareLengthNote.classList.toggle('hidden', !info.isLong);
+        }
+      } else if (this.els.shareLengthNote) {
+        this.els.shareLengthNote.classList.add('hidden');
       }
     } catch {
       if (this.els.shareUrlInput) {

@@ -48,3 +48,14 @@ test('Configuración de GitHub Pages (.nojekyll y workflow) presente', () => {
   assert.ok(fs.existsSync(path.join(ROOT, '.nojekyll')));
   assert.ok(fs.existsSync(path.join(ROOT, '.github/workflows/deploy-pages.yml')));
 });
+
+test('Metadatos Open Graph y vista previa corporativa de WhatsApp configurados', () => {
+  const ogImgPath = path.join(ROOT, 'icons/og-preview.jpg');
+  assert.ok(fs.existsSync(ogImgPath), 'Debe existir icons/og-preview.jpg para vista previa en WhatsApp');
+  const size = fs.statSync(ogImgPath).size;
+  assert.ok(size > 5000 && size < 300 * 1024, `og-preview.jpg debe pesar menos de 300 KB (${size} bytes)`);
+
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('<title>Pizarra Futsal Altius</title>'), 'index.html debe titularse Pizarra Futsal Altius');
+  assert.ok(html.includes('property="og:image"') && html.includes('icons/og-preview.jpg'));
+});

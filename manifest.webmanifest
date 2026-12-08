@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Pizarra Táctica Fútbol Sala 40×20m",
-  "short_name": "Pizarra Futsal",
+  "name": "Pizarra Futsal Altius",
+  "short_name": "Futsal Altius",
   "description": "Pizarra táctica profesional para entrenadores de Fútbol Sala con pista reglamentaria FIFA/RFEF 40×20m, fichas arrastrables, simbología oficial y animación por fases offline.",
   "start_url": "./index.html",
   "scope": "./",

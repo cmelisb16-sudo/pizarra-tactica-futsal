@@ -14,6 +14,7 @@ import {
   extractShareTokenFromHash,
   buildShareUrl,
   buildWhatsAppShareUrl,
+  shortenShareUrl,
 } from '../src/utils/shareLink.js';
 import { hitTestToken } from '../src/canvas/tokenRenderer.js';
 import { hitTestDrawing } from '../src/canvas/drawingRenderer.js';
@@ -371,13 +372,95 @@ test('shareLink codifica y decodifica jugadas multi-variante con compresión URL
   const hashPart = `#${built.url.split('#')[1]}`;
   assert.equal(extractShareTokenFromHash(hashPart), built.token);
 
-  const waUrl = buildWhatsAppShareUrl({ title: play.title, url: built.url, branchCount: 3, kind: 'system' });
+  const waUrl = buildWhatsAppShareUrl({ title: play.title, url: built.url, branchCount: 3, kind: 'system', hasInitialBase: true });
   assert.ok(waUrl.startsWith('https://wa.me/?text='));
-  assert.ok(waUrl.includes('sistema%20de%20juego'));
+  assert.ok(waUrl.includes('este%20sistema%20de%20juego'));
+  assert.ok(waUrl.includes('%C3%81brelo'));
+  assert.ok(waUrl.includes('Fase%20inicial%20%2B%202%20variantes'));
+
+  const waPlayUrl = buildWhatsAppShareUrl({
+    title: 'Variantes Corte de Ala',
+    url: 'https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/#jugada=p.play-variantes-corte-ala-usuario',
+    branchCount: 4,
+    kind: 'play',
+    hasInitialBase: true,
+  });
+  assert.ok(waPlayUrl.includes('esta%20jugada'));
+  assert.ok(waPlayUrl.includes('%C3%81brela'));
+  assert.ok(waPlayUrl.includes('Fase%20inicial%20%2B%203%20variantes'));
+
+  // Enlaces ultracortos para jugadas y sistemas oficiales del catálogo
+  const shortPlay = await buildShareUrl(
+    { catalogPlayId: 'play-variantes-corte-ala-usuario', title: 'Variantes', branches: play.branches },
+    'https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/'
+  );
+  assert.equal(shortPlay.token, 'p.play-variantes-corte-ala-usuario');
+  assert.ok(shortPlay.url.length < 110, `Enlace corto de catálogo debe tener <110 chars (${shortPlay.url.length})`);
+  const decodedShortPlay = await decodePlayFromShareToken(shortPlay.token);
+  assert.equal(decodedShortPlay?.branches.length, 4);
+  assert.equal(decodedShortPlay?.branches[0].name, 'Fase inicial');
+
+  const shortSys = await buildShareUrl(
+    { catalogSystemId: '3-1', catalogTeam: 'away', title: 'Rombo 3-1', branches: play.branches },
+    'https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/'
+  );
+  assert.equal(shortSys.token, 's.3-1.a');
+  const decodedShortSys = await decodePlayFromShareToken(shortSys.token);
+  assert.equal(decodedShortSys?.kind, 'system');
+  assert.ok(decodedShortSys?.frames.length >= 2);
 
   // Entradas inválidas o corruptas devuelven null sin lanzar excepción
   assert.equal(await decodePlayFromShareToken(''), null);
   assert.equal(await decodePlayFromShareToken('z1.!!!invalid!!!'), null);
   assert.equal(await decodePlayFromShareToken('xx.abc'), null);
   assert.equal(extractShareTokenFromHash('#otra=123'), null);
+});
+
+test('shortenShareUrl acorta URLs largas HTTPS con caché y fallback silencioso', async () => {
+  let calls = 0;
+  const okFetch = async (endpoint, opts) => {
+    calls += 1;
+    assert.equal(endpoint, 'https://spoo.me/');
+    assert.equal(opts.method, 'POST');
+    return {
+      ok: true,
+      async json() {
+        return { short_url: 'http://spoo.me/futsal99' };
+      },
+    };
+  };
+
+  // URL corta o localhost no invoca la API
+  const shortCatalog = 'https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/#jugada=p.play-1';
+  const rShort = await shortenShareUrl(shortCatalog, { fetchImpl: okFetch });
+  assert.equal(rShort.shortened, false);
+  assert.equal(rShort.url, shortCatalog);
+  assert.equal(calls, 0);
+
+  const localLong = `http://localhost:8080/#jugada=z1.${'a'.repeat(300)}`;
+  const rLocal = await shortenShareUrl(localLong, { fetchImpl: okFetch });
+  assert.equal(rLocal.shortened, false);
+  assert.equal(calls, 0);
+
+  // URL HTTPS larga acortada y cacheada
+  const prodLong = `https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/#jugada=z1.${'b'.repeat(300)}`;
+  const rProd1 = await shortenShareUrl(prodLong, { fetchImpl: okFetch });
+  assert.equal(rProd1.shortened, true);
+  assert.equal(rProd1.url, 'https://spoo.me/futsal99');
+  assert.equal(calls, 1);
+
+  const rProd2 = await shortenShareUrl(prodLong, { fetchImpl: okFetch });
+  assert.equal(rProd2.shortened, true);
+  assert.equal(rProd2.url, 'https://spoo.me/futsal99');
+  assert.equal(calls, 1, 'Segunda llamada debe reutilizar caché en memoria');
+
+  // Fallback silencioso ante fallo de red o respuesta inesperada
+  const prodFail = `https://cmelisb16-sudo.github.io/pizarra-tactica-futsal/#jugada=z1.${'c'.repeat(300)}`;
+  const rFail = await shortenShareUrl(prodFail, {
+    fetchImpl: async () => {
+      throw new Error('offline');
+    },
+  });
+  assert.equal(rFail.shortened, false);
+  assert.equal(rFail.url, prodFail);
 });
