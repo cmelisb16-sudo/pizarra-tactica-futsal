@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import { COURT_SPEC } from '../src/config/courtSpec.js';
 import { FORMATIONS, SAMPLE_PLAYS } from '../src/config/formations.js';
+import { getFormationDemo } from '../src/config/formationDemos.js';
 import { CoordinateSystem } from '../src/core/coordinateSystem.js';
 import { TacticalStore } from '../src/core/store.js';
 import { interpolateTokens } from '../src/core/animator.js';
@@ -164,15 +165,22 @@ test('hitTestToken y hitTestDrawing detectan fichas y trazos en metros', () => {
   assert.equal(hitTestDrawing({ x: 2, y: 2 }, drawings), null);
 });
 
-test('FORMATIONS y SAMPLE_PLAYS contienen catálogo amplio y coordenadas válidas', () => {
+test('FORMATIONS, getFormationDemo y SAMPLE_PLAYS contienen catálogo amplio y coordenadas válidas', () => {
   const formations = Object.values(FORMATIONS);
-  assert.ok(formations.length >= 16, 'Debe incluir al menos 16 sistemas de juego');
+  assert.ok(formations.length >= 20, 'Debe incluir al menos 20 sistemas de juego');
+  const featured = formations.filter((f) => f.featured);
+  assert.equal(featured.length, 8, 'Debe destacar los 8 sistemas principales de base (Rombo, Cuadrado, Portero-Jugador, Rotación de 2 y 3)');
+
   for (const f of formations) {
     assert.ok(['attack', 'defense', 'special'].includes(f.category), `Categoría válida en ${f.id}`);
     assert.equal(f.positions.length, 5, `${f.id} debe definir 5 jugadores`);
     for (const p of f.positions) {
       assert.ok(p.x >= 0 && p.x <= 40 && p.y >= 0 && p.y <= 20, `Posición dentro de 40x20m en ${f.id}`);
     }
+    const demoHome = getFormationDemo(f.id, 'home');
+    assert.ok(demoHome && demoHome.frames.length >= 2, `Demo animada válida (Local) para ${f.id}`);
+    const demoAway = getFormationDemo(f.id, 'away');
+    assert.ok(demoAway && demoAway.frames.length === demoHome.frames.length, `Demo espejada válida (Rival) para ${f.id}`);
   }
-  assert.ok(SAMPLE_PLAYS.length >= 8, 'Debe incluir al menos 8 jugadas maestras');
+  assert.ok(SAMPLE_PLAYS.length >= 10, 'Debe incluir al menos 10 jugadas maestras');
 });

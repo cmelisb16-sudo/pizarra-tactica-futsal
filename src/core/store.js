@@ -474,11 +474,16 @@ export class TacticalStore {
   loadSamplePlay(playId) {
     const play = SAMPLE_PLAYS.find((p) => p.id === playId);
     if (!play) return;
+    this.loadSequence(play);
+  }
+
+  loadSequence(seq) {
+    if (!seq || !Array.isArray(seq.frames) || seq.frames.length === 0) return;
     this.pushSnapshot();
-    this.state.title = play.title;
-    this.state.notes = play.notes;
-    this.state.viewMode = play.viewMode || 'full';
-    this.state.frames = deepClone(play.frames);
+    this.state.title = seq.title || this.state.title;
+    this.state.notes = seq.notes || '';
+    this.state.viewMode = seq.viewMode === 'half' ? 'half' : 'full';
+    this.state.frames = deepClone(seq.frames);
     this.state.currentFrameIndex = 0;
     this.state.selectedTokenId = null;
     this.notify();

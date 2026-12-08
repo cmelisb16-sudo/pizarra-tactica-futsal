@@ -1,5 +1,6 @@
 import { DRAWING_TOOLS, TACTICAL_COLORS } from './config/courtSpec.js';
 import { FORMATIONS, SAMPLE_PLAYS } from './config/formations.js';
+import { getFormationDemo } from './config/formationDemos.js';
 import { CoordinateSystem } from './core/coordinateSystem.js';
 import { TacticalStore } from './core/store.js';
 import { PlayAnimator } from './core/animator.js';
@@ -25,7 +26,7 @@ class FutsalBoardApp {
     this.store = new TacticalStore();
     this.coords = new CoordinateSystem();
     this.targetTeam = 'home';
-    this.formationFilter = 'all';
+    this.formationFilter = 'featured';
     this.activeFormationId = null;
     this.editingTokenId = null;
     this.pendingTextWorldPt = null;
@@ -207,25 +208,65 @@ class FutsalBoardApp {
   }
 
   _renderFormations() {
-    const list = Object.values(FORMATIONS).filter(
-      (f) => this.formationFilter === 'all' || f.category === this.formationFilter
-    );
+    const list = Object.values(FORMATIONS).filter((f) => {
+      if (this.formationFilter === 'featured') return Boolean(f.featured);
+      if (this.formationFilter === 'all') return true;
+      return f.category === this.formationFilter;
+    });
     this.els.formationsContainer.innerHTML = list
       .map(
         (f) => `
-      <button
-        class="formation-btn ${this.activeFormationId === f.id ? 'is-active' : ''}"
-        data-formation="${f.id}"
-        data-category="${f.category || 'attack'}"
-        type="button"
-        title="${f.description}"
-      >
-        <span class="formation-name">${f.name}</span>
-        <span class="formation-sub">${f.description}</span>
-      </button>
+      <div class="formation-card ${this.activeFormationId === f.id ? 'is-active' : ''}" data-category="${f.category || 'attack'}">
+        <button
+          class="formation-btn"
+          data-formation="${f.id}"
+          type="button"
+          title="Colocar ${f.name} — ${f.description}"
+        >
+          <span class="formation-name">${f.name}</span>
+          <span class="formation-sub">${f.description}</span>
+        </button>
+        <button
+          class="formation-demo-btn"
+          data-formation-demo="${f.id}"
+          type="button"
+          title="Ver cómo se mueven atacantes y defensores en ${f.name}"
+          aria-label="Reproducir movimiento de ${f.name}"
+        >
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
+        </button>
+      </div>
     `
       )
       .join('');
+  }
+
+  _playFormationDemo(formationId) {
+    const formation = FORMATIONS[formationId];
+    const demo = getFormationDemo(formationId, this.targetTeam);
+    if (!formation || !demo) return;
+    this.animator.stop();
+    this.activeFormationId = formationId;
+    this.store.loadSequence(demo);
+    this._renderFormations();
+    this._showFormationTip(formation);
+    this._toast(`Reproduciendo dinámica: ${formation.name}`);
+    if (window.innerWidth <= 1024) this._toggleDrawer(true);
+    setTimeout(() => this.animator.start(), 80);
+  }
+
+  _showFormationTip(formation) {
+    if (!this.els.formationTip || !formation) return;
+    this.els.formationTip.innerHTML = `
+      <strong>${formation.name}</strong>
+      <span>${formation.tip || formation.description}</span>
+      <button type="button" class="icon-btn btn-primary formation-tip-action" data-formation-demo="${formation.id}">
+        ▶ Ver cómo se mueve (animación)
+      </button>
+    `;
+    this.els.formationTip.classList.remove('hidden');
   }
 
   _bindUIEvents() {
@@ -372,6 +413,11 @@ class FutsalBoardApp {
     }
 
     this.els.formationsContainer.addEventListener('click', (e) => {
+      const demoBtn = e.target.closest('[data-formation-demo]');
+      if (demoBtn) {
+        this._playFormationDemo(demoBtn.dataset.formationDemo);
+        return;
+      }
       const btn = e.target.closest('[data-formation]');
       if (!btn) return;
       const formation = FORMATIONS[btn.dataset.formation];
@@ -380,14 +426,18 @@ class FutsalBoardApp {
       this.activeFormationId = formation.id;
       this.store.applyFormation(formation.id, this.targetTeam);
       this._renderFormations();
-      if (this.els.formationTip) {
-        this.els.formationTip.innerHTML = `<strong>${formation.name}</strong>${formation.tip || formation.description}`;
-        this.els.formationTip.classList.remove('hidden');
-      }
+      this._showFormationTip(formation);
       const teamLabel = this.targetTeam === 'home' ? 'Local' : 'Rival';
-      this._toast(`Sistema ${formation.name} aplicado (${teamLabel})`);
+      this._toast(`Sistema ${formation.name} aplicado (${teamLabel}) · Pulsa ▶ para ver movimiento`);
       if (window.innerWidth <= 1024) this._toggleDrawer(true);
     });
+
+    if (this.els.formationTip) {
+      this.els.formationTip.addEventListener('click', (e) => {
+        const demoBtn = e.target.closest('[data-formation-demo]');
+        if (demoBtn) this._playFormationDemo(demoBtn.dataset.formationDemo);
+      });
+    }
 
     this.els.togglePjBtn.addEventListener('click', () => {
       this.animator.stop();

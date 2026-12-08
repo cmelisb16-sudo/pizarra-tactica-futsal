@@ -534,18 +534,18 @@ button:disabled {
 
 .formation-filters {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 8px;
 }
 
 .formation-filter-btn {
-  padding: 5px 4px;
+  padding: 5px 3px;
   border-radius: 6px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   text-align: center;
   white-space: nowrap;
@@ -569,31 +569,61 @@ button:disabled {
   gap: 6px;
 }
 
-.formation-btn {
-  text-align: left;
-  padding: 7px 9px;
+.formation-card {
+  display: flex;
+  align-items: stretch;
   border-radius: 7px;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--border-strong);
+  overflow: hidden;
   transition: all var(--ease-fast);
 }
 
-.formation-btn[data-category="attack"] {
+.formation-card[data-category="attack"] {
   border-left-color: var(--accent-home);
 }
 
-.formation-btn[data-category="defense"] {
+.formation-card[data-category="defense"] {
   border-left-color: var(--accent-away);
 }
 
-.formation-btn[data-category="special"] {
+.formation-card[data-category="special"] {
   border-left-color: var(--accent-amber);
 }
 
-.formation-btn.is-active {
+.formation-card.is-active {
   background: var(--accent-primary-soft);
   border-color: rgba(56, 189, 248, 0.5);
+}
+
+.formation-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  padding: 7px 6px 7px 8px;
+  border: none;
+  background: transparent;
+  transition: background var(--ease-fast);
+}
+
+.formation-btn:hover {
+  background: var(--bg-elevated);
+}
+
+.formation-demo-btn {
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border-left: 1px solid var(--border-subtle);
+  color: var(--accent-primary);
+  background: rgba(56, 189, 248, 0.06);
+  transition: background var(--ease-fast), color var(--ease-fast);
+}
+
+.formation-demo-btn:hover {
+  background: var(--accent-primary);
+  color: #061224;
 }
 
 .formation-tip {
@@ -615,6 +645,13 @@ button:disabled {
   display: block;
   color: var(--accent-primary);
   margin-bottom: 2px;
+}
+
+.formation-tip-action {
+  margin-top: 7px;
+  width: 100%;
+  height: 28px;
+  font-size: 11px;
 }
 
 .formation-btn:hover {
